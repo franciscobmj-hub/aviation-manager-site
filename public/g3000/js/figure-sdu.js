@@ -497,7 +497,7 @@ globalThis.FigureSDU = (() => {
         delete s.buffers[arg];return say(arg==='XPDR'?'XPDR '+api.state.xpdrCode:arg+' '+(arg2==='transfer'?'ACTV '+api.state[arg.toLowerCase()].active:'STBY '+getFreq(arg)));
       }
       if(action==='keyboard'){
-        s.intent=arg;s.entry='';say('Waypoints · '+f().points.slice(0,10).map(w=>w.id).join(' · '));return go('5-82');
+        s.intent=arg;s.entry='';say('Waypoints · '+f().points.slice(0,10).map(w=>w.id).join(' · '));hooks.figure?.('5-82',{sub:{routeIntent:arg}});return true;
       }
       if(action==='listWpts')return say(f().points.map(w=>w.id).slice(0,22).join(' · '));
       if(action==='entry'){
