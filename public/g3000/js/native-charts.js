@@ -45,7 +45,7 @@ globalThis.NativeCharts=(()=>{
       }
       const p=safeTaxi?{paper:'#727948',ink:'#f6f6f6',sub:'#73747c',route:'#fff',water:'#ededed'}:palette[s.mode],f=FlightSuite.state();
       g.fillStyle=p.paper;g.fillRect(0,0,W,H);
-      const runways=FlightSuite.trainingRunways(s.airport),routeIds=f.mod?.route||f.route;
+      const runways=FlightSuite.exerciseRunways(s.airport),routeIds=f.mod?.route||f.route;
       const proc=procedureTypes.includes(s.page)?FlightSuite.trainingChart(s.page,s.airport,s.variant,s.run,s.transition):null;
       const apt=runways[s.run]||runways[0];let pts;
       if(s.page==='Airport Diagram')pts=runways;
@@ -96,7 +96,7 @@ globalThis.NativeCharts=(()=>{
       const ground=globalThis.FlightDeck?.state?.onGround;
       if(seatState.diagramOnLanding&&seatState.lastGround===false&&ground===true){
         const airport=globalThis.FlightSuite?.state?.().route?.at(-1);
-        if(airport&&globalThis.FlightSuite.trainingRunways(airport).length)
+        if(airport&&globalThis.FlightSuite.exerciseRunways(airport).length)
           Object.assign(seatState,{airport,page:'Airport Diagram',run:0,variant:0,transition:0,x:0,y:0,zoom:1,bearing:0});
       }
       seatState.lastGround=ground;
@@ -140,6 +140,7 @@ globalThis.NativeCharts=(()=>{
     key('Zoom out','−',()=>zoom(.8));const scale=ui('output','nc-scale');bar.append(scale);key('Zoom in','+',()=>zoom(1.25));
     for(const [label,increment] of [['Rotate Left',-90],['Rotate Right',90]])key(label,label,()=>{s.bearing=(s.bearing+increment+360)%360;update();});key('Fit chart','Fit',()=>{reset();update();});
     const light=key('Day / Night','Night',()=>{s.light=s.mode==='day'?'Night':'Day';update();});
+    if(globalThis.BrNav)key('Cartas publicadas','Cartas do Brasil',()=>globalThis.BrNav.open(s.airport,{Departure:'SID',Arrival:'STAR',Approach:'IAC'}[s.page]||'RWY'));
     const study=hooks.safeTaxi?null:key('Alternar diagrama de estudo','Diagrama de estudo',()=>{s.study=!s.study;update();});
     function draw(){
       const box=wrap.getBoundingClientRect();const W=canvas.clientWidth,H=canvas.clientHeight;
@@ -177,7 +178,7 @@ globalThis.NativeCharts=(()=>{
   }
   function unmount(host){instances.get(host)?.();instances.delete(host);}
   function selectAirport(seat,id){
-    if(!FlightSuite.trainingRunways(id).length)return false;
+    if(!FlightSuite.exerciseRunways(id).length)return false;
     Object.assign(session(seat),{airport:id,page:'Airport Diagram',run:0,variant:0,transition:0,x:0,y:0,zoom:1});
     window.dispatchEvent(new CustomEvent('native-chart-change',{detail:seat}));return true;
   }

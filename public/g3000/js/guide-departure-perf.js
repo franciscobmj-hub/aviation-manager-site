@@ -30,7 +30,11 @@ globalThis.GuideDeparturePerf=(()=>{
   }
   function runwayList(s,airport){
     if(s.example)return airport==='KMKC'?sampleRunways:[];
-    return (globalThis.FlightSuite?.trainingRunways?.(airport)||[]).filter(Boolean).map(r=>({id:r.id,length:round(r.lengthM/.3048),width:round(r.widthM/.3048),elevation:round(r.elevationFt),course:round((r.trueHeading-flight().magneticVariation+360)%360)||360}));
+    return (globalThis.FlightSuite?.airportRunways(airport)||[]).map(r=>({
+      id:r.id,physicalOnly:r.physicalOnly,length:r.lengthM==null?null:round(r.lengthM/.3048),
+      width:r.widthM==null?null:round(r.widthM/.3048),elevation:round(r.elevationFt),
+      course:r.trueHeading==null||r.magneticVariation==null?null:round((r.trueHeading-r.magneticVariation+360)%360)||360
+    }));
   }
   const standbyRecord=s=>s.example?s.exerciseRecord:globalThis.NativeSDU.standbyPlan(s.standbySlot);
   function standbyPlan(record){
@@ -53,11 +57,11 @@ globalThis.GuideDeparturePerf=(()=>{
     if(!s.example&&!isReturn&&rw.id!==id)rw=p.takeoffRunwayEntries?.[airport+'|'+id]||{};
     const db=list.find(row=>row.id===id)||{},r={...db,...rw,airport,id,linkedDeparture:departure,example:s.example,figure:s.id};
     if(synced)Object.assign(r,{required:own.required,near:own.near,far:own.far,approach:own.approach,...Object.fromEntries(landingSpeeds.map(k=>[k,own[k]]))});
-    r.length=num(rw.length)>0?num(rw.length):db.length??null;r.tora=r.length;
+    r.length=num(rw.length)>0?num(rw.length):db.length??null;r.tora=db.physicalOnly?null:r.length;
     if(num(r.elevation)==null)r.elevation=db.elevation??null;
     const cut=num(r.intersectionOffset)||0;
     r.near=(num(r.near)||0)+(isReturn?0:cut);r.far=num(r.far)||0;
-    r.available=r.length==null?null:Math.max(0,r.length-r.near-r.far);r.required=num(r.required);r.margin=r.required!=null&&r.available!=null?r.available-r.required:null;
+    r.available=r.tora==null?null:Math.max(0,r.tora-r.near-r.far);r.required=num(r.required);r.margin=r.required!=null&&r.available!=null?r.available-r.required:null;
     if(num(r.headwind)==null||num(r.crosswind)==null){
       const mag=r.windRef==='TRUE'?(s.example?null:num(flight().magneticVariation)):0;
       const a=mag!=null&&num(r.course)!=null&&num(r.wind)!=null?(r.wind-mag-r.course)*Math.PI/180:null;
@@ -353,7 +357,7 @@ globalThis.GuideDeparturePerf=(()=>{
         case 'intersection':return key('int:','NONE',null,{on:!r.intersection})+intersections.map(([n,len])=>field('int:'+n,n,len,'FT',{on:r.intersection===n})).join('');
         case 'cuts':{
           const c=s.cuts||={near:num(p[g].near)||0,far:num(p[g].far)||0};
-          return field('cut:far',g==='ret'?'Shorten Rollout End':'Shorten Liftoff End',c.far,'FT')+field('cut:near',g==='ret'?'Shorten Touchdown End':'Shorten Brake Release End',c.near,'FT')+valueRow('Available',r.length==null?null:r.length-(g==='ret'?0:num(r.intersectionOffset)||0)-c.near-c.far,'FT')+key('save:cuts','Save');
+          return field('cut:far',g==='ret'?'Shorten Rollout End':'Shorten Liftoff End',c.far,'FT')+field('cut:near',g==='ret'?'Shorten Touchdown End':'Shorten Brake Release End',c.near,'FT')+valueRow('Available',r.tora==null?null:r.tora-(g==='ret'?0:num(r.intersectionOffset)||0)-c.near-c.far,'FT')+key('save:cuts','Save');
         }
         case 'wind-source':return ['Pilot-Defined','METAR'].map(v=>key('wind-source:'+v,v,null,{on:r.source===v})).join('');
         case 'airport':return (s.example?['KMKC']:(flight().points||[]).filter(pt=>pt.type==='Airport'&&!pt.legacy).map(pt=>pt.id)).map(a=>key('airport:'+a,a,null,{on:r.airport===a})).join('');

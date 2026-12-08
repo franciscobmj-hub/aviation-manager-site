@@ -356,7 +356,10 @@
     if(v.tab==='Airframe Files'){metric(g,'Airframe','Pilatus PC-12 PRO');metric(g,'Cockpit Poster','Arquivo de estudo');metric(g,'Pilot’s Guide','190-03021-01 Rev. A');}
     else{
       if(v.tab==='Unit Details')selection(g,'Unit',v.sub||'PPFD',displays,x=>{v.sub=x;render(v);});
-      metric(g,'Navigation','Cenário SBBR / SBGO');metric(g,'Charts','Material didático local');metric(g,'Terrain / Obstacles','Sem base certificada');metric(g,'AIRAC','—');
+      metric(g,'Navigation',globalThis.BrNav?'Aeródromos e pistas do Brasil':'Cenário SBBR / SBGO');
+      metric(g,'Charts',globalThis.BrNav?'Cartas por aeródromo':'Material didático local');
+      if(globalThis.BrNav)btn(row(v.body),'Consultar pistas e procedimentos',()=>globalThis.BrNav.open(flights().route?.at(-1),'RWY'));
+      metric(g,'Terrain / Obstacles','Sem base certificada');metric(g,'AIRAC','—');
     }
     btn(row(v.body),state.database.reviewed?'✓ Database Status reviewed':'Review Database Status',()=>{reviewDatabase();v.msg='Status registrado na inicialização.';render(v);},{primary:true});
   }
