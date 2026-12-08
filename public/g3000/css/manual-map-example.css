@@ -1,0 +1,13 @@
+.manual-map-example{display:grid;justify-items:center;gap:.55rem}
+.mme-stage{position:relative;isolation:isolate;aspect-ratio:256/400;width:min(100%,46vh,31rem);overflow:hidden;background:#24282a}
+.mme-stage.mme-wide{aspect-ratio:512/400;width:min(100%,92vh,62rem)}
+.mme-stage>canvas,.mme-hits{position:absolute;inset:0;width:100%;height:100%;display:block}
+.mme-hits .mme-hit{appearance:none;position:absolute;background:transparent;border:0;min-width:0;min-height:0;margin:0;padding:0;border-radius:.12rem}
+.mme-hits .mme-hit:focus-visible{outline:2px solid #8fdcec;outline-offset:-2px}
+.mme-stage .mme-menu-layer{inset:3.8% 0 0;z-index:2}
+.mme-stage .mpm-body p{font:inherit;line-height:1.4;color:#fafaf6;margin:.65em}
+.mme-controls{display:flex;align-items:center;justify-content:center;gap:.45rem}
+.mme-controls button{font:inherit;min-width:2.45rem;min-height:2.25rem;padding:.28rem .65rem}
+.mme-controls output{min-width:4.5rem;text-align:center;color:#e4f5fb;font-variant-numeric:tabular-nums}
+.mme-caption,.mme-message{font-size:.83rem;line-height:1.45;color:#bec9ce;text-align:center;margin:0}
+.mme-message:empty{display:none}

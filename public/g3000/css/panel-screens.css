@@ -1,0 +1,6 @@
+.ps-head,.ps-tools{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.ps-fig{font:600 .78rem monospace;color:#a9c5cf}
+.ps-list{margin-top:.7rem;border-top:1px solid #344648;padding-top:.6rem}.ps-list summary{width:fit-content;cursor:pointer;font-size:.85rem}
+.bench-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:.7rem}.bench-fields label{display:grid;gap:.22rem}.bench-fields input{width:100%}
+.pp-procedures{display:grid;gap:.35rem;padding-top:.6rem}.pp-procedures button{text-align:left}.pp-step{font-size:1rem;line-height:1.5}.ps-practice h3{font-size:1.12rem;line-height:1.4;margin:.1rem 0 .8rem}.ps-practice .ps-head{margin-bottom:.4rem}.ps-feedback{color:#c7e9aa}
+@media(max-width:540px){.ps-tools{gap:.25rem}.ps-head{align-items:flex-start}.ps-tools .smallbtn{font-size:.72rem}.console-seats button{white-space:nowrap}}

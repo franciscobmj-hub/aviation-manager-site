@@ -1,0 +1,30 @@
+.landing-diagram-view{position:relative;isolation:isolate;aspect-ratio:234 / 342;width:min(100%,43vh,30rem);margin:auto;background:#262a29}
+.landing-diagram-view canvas{display:block;width:100%;height:100%}
+.landing-diagram-view .landing-diagram-back{position:absolute;min-width:0;min-height:0;border:0;background:transparent;padding:0;margin:0;cursor:pointer}
+.landing-diagram-back:focus-visible{outline:2px solid #85d6da;outline-offset:-2px}
+/* Performance Plan on a full MFW, Guide Fig. 5-204. */
+.mfw-perf-plan {width:100%;height:100%;min-height:0;display:flex;flex-direction:column;container:perf-mfw/inline-size;box-sizing:border-box;overflow:hidden;background:#222627;color:#eeefed;font-family:"Arial Narrow","Roboto Condensed",Arial,sans-serif;line-height:1.1;font-variant-numeric:tabular-nums;text-align:left;border:1px solid #717573;border-radius:.2em;}
+#appBody>.mfw-perf-plan {height:auto;aspect-ratio:537/368;}
+.mfw-perf-plan header {display:grid;flex:0 0 9.2%;grid-template-columns:12% 1fr 12%;align-items:center;padding:0 .7cqw;}
+.mfw-perf-plan header h3 {margin:0;color:inherit;text-align:center;font:500 2.35cqw/1 "Arial Narrow",Arial,sans-serif;}
+.mfw-perf-plan header button {width:6.6cqw;height:4.2cqw;background:none;border:0;color:#fff;padding:.45cqw;cursor:pointer;}
+.mfw-perf-plan header svg {width:100%;height:100%;}
+.mfw-perf-plan .mpf-labels,.mfw-perf-plan .mpf-line {display:grid;grid-template-columns:27% repeat(5,minmax(0,1fr));align-items:center;}
+.mfw-perf-plan .mpf-labels {font-size:1.62cqw;color:#c0c3c0;text-align:right;padding:0 2.6cqw .6cqw 1.3cqw;}
+.mfw-perf-plan .mpf-labels span {text-align:center;justify-self:end;}
+.mfw-perf-plan .mpf-transitions {flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#808583 #242829;padding:0 1.1cqw 0 1.3cqw;}
+.mfw-perf-plan .mpf-origin,.mfw-perf-plan .mpf-phase>div:first-child {font-size:1.67cqw;color:#c5c7c5;text-align:left;padding:.66cqw 0 .4cqw;}
+.mfw-perf-plan .mpf-phase {border-bottom:1px solid #4b5050;}
+.mfw-perf-plan .mpf-line {font-size:2.23cqw;min-height:3.7cqw;}
+.mfw-perf-plan .mpf-line span {text-align:right;}
+.mfw-perf-plan .mpf-line span:first-child {text-align:left;border-right:1px solid #777;}
+.mfw-perf-plan small {font-size:.68em;margin-left:.1em;}
+.mfw-perf-plan .mpf-summary {flex:0 0 31%;display:grid;grid-template-columns:1fr 1fr;gap:1.5cqw;padding:.7cqw 1.4cqw 1cqw;background:#242829;}
+.mfw-perf-plan .mpf-summary section {min-width:0;}
+.mfw-perf-plan .mpf-summary h4 {display:flex;align-items:center;gap:.7cqw;margin:0;font-family:inherit;font-size:2.1cqw;font-weight:500;}
+.mfw-perf-plan .mpf-summary h4:after {content:"";flex:1;border-top:1px solid #8b9290;}
+.mfw-perf-plan .mpf-summary dl {margin:.4cqw 0 0;}
+.mfw-perf-plan .mpf-summary dl>div {display:flex;justify-content:space-between;align-items:baseline;gap:.3cqw;margin:.25cqw 0;}
+.mfw-perf-plan .mpf-summary dt {color:#b9bcba;font-size:1.6cqw;line-height:1.1;}
+.mfw-perf-plan .mpf-summary dd {font-size:2.12cqw;margin:0;white-space:nowrap;}
+.mfw-perf-plan .mpf-amber {color:#fbb641;}

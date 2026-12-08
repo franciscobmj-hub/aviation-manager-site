@@ -1,0 +1,8 @@
+.sc-body .avn-row{margin:5px 0}
+.sc-body .sc-fig{margin:10px 0 6px}
+.sc-body .sc-fig img{display:block;max-width:100%;height:auto;background:#f5f5f5}
+.sc-body .sc-fig figcaption,.sc-body .sc-src,.sc-body .sc-norm{font:500 12px/1.45 system-ui,sans-serif;color:#c6d7dc}
+.sc-body .sc-src{min-width:112px}
+.sc-body .sc-link{display:inline-block;margin:6px 10px 3px 0;color:#98dce6;font-size:12px;text-decoration:underline;text-underline-offset:2px}
+.sc-body .sc-amber,.sc-body .sc-white{color:#101519;padding:4px 7px;font:700 12px/1.2 ui-monospace,monospace}
+.sc-body .sc-amber{background:#ecc262}.sc-body .sc-white{background:#eaf1f1}

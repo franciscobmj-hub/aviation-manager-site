@@ -1,0 +1,13 @@
+.haz .haz-scope{overflow:hidden;border:1px solid #355058;background:#081316;border-radius:5px}
+.haz .haz-canvas{display:block;width:100%;height:auto;max-height:320px;object-fit:contain;background:#081316}
+.haz .haz-stepper{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin:3px 0}
+.haz .haz-stepper>span{min-width:92px;color:#c2d6da;font-size:12px}
+.haz .haz-stepper output{min-width:57px;color:#86dce8;text-align:center;font:600 12px ui-monospace,monospace}
+.haz .haz-stepper .avn-key{min-width:35px}
+.haz .haz-legend{display:flex;gap:8px;flex-wrap:wrap;margin:7px 0}
+.haz .haz-legend span{font:500 11px/1.3 system-ui,sans-serif;color:#d8e6e9;display:inline-flex;align-items:center;gap:3px}
+.haz .haz-legend span::before{content:"";width:12px;height:9px;background:var(--swatch);border:1px solid #67797c}
+.haz-guide{border-top:1px solid #32444c;padding:7px 0;font-size:12px;color:#a7c0c5}
+.haz-guide summary{cursor:pointer;padding:4px 0}
+.haz-guide img{display:block;max-width:100%;max-height:260px;width:auto;height:auto;object-fit:contain;background:white;margin:5px 0}
+.haz-guide a{color:#8ae2ee;text-decoration:underline}

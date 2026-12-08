@@ -1,0 +1,93 @@
+/* Touchscreen pages from the Flight Management chapter. Size follows SDU glass. */
+.nsdu .gf-content{display:flex;flex-direction:column;gap:1.75cqw;min-height:100%;font-size:3.35cqw;line-height:1.12}
+.nsdu .gf-content .gf-key{padding:1cqw;min-height:8cqw;font-weight:500;border-color:transparent;border-radius:1.3cqw;background:#3c4143;color:#f2f3f3}
+.nsdu .gf-content .gf-key:not(:disabled):hover{background:#46565c}
+.nsdu .gf-content .gf-key.gf-selected{background:#136ca3}
+.nsdu .gf-content .gf-key small,.nsdu .gf-value small{font-size:2.5cqw;font-weight:450;color:#d4d9d9}
+.nsdu .gf-content .gf-key strong{font-size:3.85cqw;font-weight:550;color:#a6e2df}
+.nsdu .gf-content .gf-key:disabled{opacity:.39}
+.nsdu .gf-title-keys{display:flex;align-items:center;justify-self:end;gap:.95cqw}
+.nsdu .gf-title-keys .ns-key:first-child{width:auto;min-width:8.8cqw;padding:.4cqw .7cqw;border-radius:.9cqw;background:#3c4347;font-size:2.75cqw}
+.nsdu .gf-title-keys .ns-key:last-child{font-size:4.45cqw}
+.nsdu .gf-light{display:block;height:.65cqw;width:4.9cqw;margin:.2cqw auto;border-radius:1cqw;background:#555e63}
+.nsdu .gf-light.on{background:#92d75d}
+.nsdu .gf-stack{display:flex;flex-direction:column;gap:.7cqw}
+.nsdu .gf-stack .gf-key{min-height:10cqw}
+.nsdu .gf-cols{display:flex;align-items:stretch;gap:.8cqw}
+.nsdu .gf-cols>*{flex:1;min-width:0}
+.nsdu .gf-value{display:flex;flex-direction:column;justify-content:center;gap:.6cqw;min-width:0}
+.nsdu .gf-value span{white-space:pre-line;overflow-wrap:anywhere}
+.nsdu .gf-hub{display:flex;flex-direction:column;gap:2.15cqw}
+.nsdu .gf-hub .gf-proc-row{min-height:13.3cqw}
+.nsdu .gf-hub h4,.nsdu .gf-divider{display:flex;align-items:center;gap:1cqw;font-size:3.1cqw;font-weight:500;padding:0;margin:0}
+.nsdu .gf-hub h4::after,.nsdu .gf-divider::after{content:'';height:.2cqw;background:#667070;flex:1}
+.nsdu .gf-form{display:grid;gap:2.6cqw;grid-template-rows:repeat(4,minmax(8cqw,12.3cqw));padding-top:.5cqw}
+.nsdu .gf-departure{grid-template-columns:1fr 2fr;grid-template-areas:"airport runway" ". procedure" ". transition" "clear load"}
+.nsdu .gf-approach{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"airport procedure procedure" "transition runway mins" ". service sbas" "clear load load"}
+.nsdu .gf-form .gf-airport{grid-area:airport;align-items:flex-start;padding-left:1.6cqw}
+.nsdu .gf-form .gf-airport small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;width:100%;text-align:left}
+.nsdu .gf-form .gf-procedure{grid-area:procedure}
+.nsdu .gf-form .gf-runway{grid-area:runway}
+.nsdu .gf-form .gf-transition{grid-area:transition}
+.nsdu .gf-form .gf-mins{grid-area:mins}
+.nsdu .gf-form .gf-value{grid-area:sbas;text-align:center;background:#363d40;border-radius:1.2cqw;font-size:3cqw}
+.nsdu .gf-form .gf-clear{grid-area:clear}
+.nsdu .gf-form .gf-load{grid-area:load;border:.3cqw solid #d0d3d2}
+.nsdu .gf-rwy-head,.nsdu .gf-content .gf-rwy-row,.nsdu .gf-near-head,.nsdu .gf-near-row{display:grid;grid-template-columns:1fr 1.3fr 1.3fr;gap:.4cqw;align-items:center;text-align:center}
+.nsdu .gf-rwy-head,.nsdu .gf-near-head{font-size:2.55cqw;color:#e2e4e1}
+.nsdu .gf-content .gf-rwy-row{font-size:3.2cqw}
+.nsdu .gf-content .gf-rwy-row span:last-child{text-align:right}
+.nsdu .gf-pad{display:grid;grid-template-columns:1.2fr 1fr;gap:2cqw;min-height:51cqw}
+.nsdu .gf-digits{display:flex;flex-direction:column;gap:2cqw}
+.nsdu .gf-digits output,.nsdu .gf-ident output{font-size:5.8cqw;text-align:center;color:#a6e4e0}
+.nsdu .gf-digits output small{font-size:2.5cqw;display:inline;padding-left:.45cqw}
+.nsdu .gf-digits>div{display:grid;grid-template-columns:repeat(3,1fr);justify-items:center;gap:1.2cqw}
+.nsdu .gf-digits .gf-digit{width:9cqw;height:9cqw;min-height:0;border-radius:50%;font-size:4cqw}
+.nsdu .gf-pad-ops{display:flex;flex-direction:column;gap:1cqw}
+.nsdu .gf-pad-ops .gf-key{flex:1}
+.nsdu .gf-wpt-top{display:grid;grid-template-columns:3fr 1fr;gap:1.1cqw}
+.nsdu .gf-wpt-top>.gf-key{display:flex;flex-direction:row;align-items:center;justify-content:space-between;text-align:left;min-height:12cqw;padding:1.6cqw}
+.nsdu .gf-wpt-top .gf-value{font-size:3.6cqw}
+.nsdu .gf-info-fields{display:grid;grid-template-columns:1fr 1fr;gap:3.4cqw 2cqw;padding:.8cqw 0 2cqw}
+.nsdu .gf-tabs{display:grid;grid-template-columns:22% 1fr;gap:.8cqw;flex:auto;min-height:0;border-top:.25cqw solid #788180}
+.nsdu .gf-tabs>div{display:flex;flex-direction:column;gap:.55cqw;padding-top:.5cqw}
+.nsdu .gf-tabs>div .gf-key{font-size:2.75cqw}
+.nsdu .gf-tabs>section{min-width:0;border:.2cqw solid #186088;padding:1.2cqw}
+.nsdu .gf-tabs .gf-cols .gf-key{font-size:2.8cqw}
+.nsdu .gf-near-top{display:grid;grid-template-columns:1.2fr 1.4fr .55fr;gap:.7cqw}
+.nsdu .gf-near-top .gf-key{min-height:12cqw}
+.nsdu .gf-near-head,.nsdu .gf-near-row{grid-template-columns:1.55fr .95fr .95fr}
+.nsdu .gf-near-list{display:flex;flex-direction:column;gap:.9cqw}
+.nsdu .gf-near-row{min-height:11.9cqw;border-bottom:.2cqw solid #41484b;font-size:3.35cqw}
+.nsdu .gf-near-row .gf-key{align-items:flex-start;text-align:left;padding-left:1.6cqw;min-height:10.5cqw}
+.nsdu .gf-near-row.gf-picked{background:#144565}
+.nsdu .gf-near-row.gf-picked .gf-key{background:#176ba0}
+.nsdu .gf-opts,.nsdu .gf-options{display:grid;grid-template-columns:1fr 1fr;gap:2.3cqw}
+.nsdu .gf-options .gf-key{min-height:15cqw}
+.nsdu .gf-ident{display:grid;grid-template-columns:1fr 20%;align-items:center}
+.nsdu .gf-ident-hint{height:3.6cqw;text-align:center}
+.nsdu .gf-alpha{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.65cqw}
+.nsdu .gf-alpha .gf-key{min-height:6.5cqw}
+.nsdu .gf-edit-pad .gf-pad-ops{display:grid;grid-template-rows:1fr auto 1.4fr 1fr}
+.nsdu .gf-direction small{text-align:center}
+.nsdu .gf-direction>div,.nsdu .gf-par-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45cqw}
+.nsdu .gf-direction .gf-key{font-size:3.2cqw;min-height:10cqw}
+.nsdu .gf-offset-map{position:relative;min-height:22cqw;flex:1;background:#242a2a;overflow:hidden}
+.nsdu .gf-offset-map svg{display:block;width:100%;height:100%;min-height:22cqw;position:absolute;inset:0}
+.nsdu .gf-offset-map svg text{font:8px Arial,sans-serif;fill:#e0e5dc}
+.nsdu .gf-offset-map>.gf-key{position:absolute;top:1.6cqw;left:.8cqw;font-size:4cqw;background:#2b3234}
+.nsdu .gf-offset-map .gf-key small{font-size:2.3cqw}
+.nsdu .gf-par-fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+.nsdu .gf-par-start{display:flex;justify-content:center}
+.nsdu .gf-par-start .gf-key{min-width:40%}
+.nsdu .gf-content .gf-load{border-color:#afb5b5}
+.nsdu .gf-hold-opts,.nsdu .gf-hold-form{display:grid;gap:1.2cqw}
+.nsdu .gf-hold-form{grid-template-columns:1fr 1fr}
+.nsdu .gf-hold-form .gf-load{grid-column:2}
+.nsdu .gf-offset-map svg{touch-action:none;cursor:grab}
+.nsdu .gf-offset-map svg:active{cursor:grabbing}
+
+.nsdu .gf-approach .gf-service-level{grid-area:service}
+.nsdu .gf-service-study{border-top:.2cqw solid #686f70;padding:1.8cqw .5cqw}
+.nsdu .gf-service-study p{font-size:3cqw;line-height:1.25;margin:0 0 1.25cqw;color:#d3dada}
+.nsdu .gf-service-study .gf-key{width:100%;font-size:3cqw}

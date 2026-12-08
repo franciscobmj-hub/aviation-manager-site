@@ -1,0 +1,38 @@
+.cp-live-targets .cp-system-target{appearance:none;position:absolute;z-index:1;margin:0;padding:0;min-width:0;min-height:0;border:0;border-radius:2px;background:transparent;color:inherit;cursor:pointer;touch-action:manipulation}
+.cp-system-target:focus-visible,.cp-regions .cp-system-target{outline:1.5px solid #8be0ed;outline-offset:-2px}
+.cp-system-target:hover,.cp-system-target[aria-expanded=true]{box-shadow:inset 0 0 0 1px #7fb9cb}
+.cp-live-targets .cp-system-pop{position:absolute;z-index:4;box-sizing:border-box;margin:0;padding:2px;background:#282e31;color:#f1f4ee;border:1px solid #94a2a4;border-radius:3px;box-shadow:1px 2px 6px #000a;font:11px/1.15 Arial,Helvetica,sans-serif;text-align:left;color-scheme:dark}
+.cp-system-pop *{box-sizing:border-box}
+.cp-system-pop .cp-system-title{position:relative;display:flex;height:20px;align-items:center;justify-content:center;min-height:0;margin:0;padding:0;background:transparent;border:0;font-size:11px;color:#fff}
+.cp-system-pop button{appearance:none;position:static;display:block;width:auto;min-width:0;height:auto;min-height:0;margin:0;padding:4px 5px;border:1px solid #475051;border-radius:3px;background:linear-gradient(#444b50,#30383c);color:#f2f6f6;box-shadow:none;text-align:center;text-transform:none;letter-spacing:normal;font:600 10px/1.1 Arial,sans-serif;cursor:pointer}
+.cp-system-pop button:hover,.cp-system-pop button:focus-visible{border-color:#91e0ec}
+.cp-system-pop button:disabled{opacity:.57;cursor:default}
+.cp-system-pop .cp-system-title button{position:absolute;inset:0 auto auto 0;width:27px;height:19px;padding:0;border:0;background:transparent;color:#fff;font-size:16px}
+.cp-system-body{position:relative;padding:4px}
+.cp-system-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.cp-system-fuel{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cp-system-air{grid-template-columns:repeat(3,minmax(0,1fr));margin:6px 0}
+.cp-system-datum{display:flex;flex-direction:column;gap:1px;min-width:0;padding:2px 3px;background:#202628}
+.cp-system-datum small{color:#e3e9e9;font:500 8.5px/1.1 Arial,sans-serif}
+.cp-system-datum b{color:#9ee07c;font:500 11px/1.15 Arial,sans-serif;white-space:nowrap}
+.cp-system-actions,.cp-system-temps,.cp-system-step{display:flex;gap:4px}
+.cp-system-actions button,.cp-system-temps>div,.cp-system-step button{flex:1}
+.cp-system-temps .cp-system-datum{flex-direction:row;align-items:baseline;justify-content:space-between}
+.cp-system-step{margin-top:3px}
+.cp-system-pop .cp-system-toggle{position:relative;padding-bottom:9px}
+.cp-system-toggle:after{position:absolute;bottom:3px;left:34%;right:34%;height:2px;background:#616768;content:""}
+.cp-system-toggle[aria-pressed=true]:after{background:#99dd67}
+.cp-system-elev{display:flex;position:absolute;inset:0;z-index:1;align-content:center;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;background:#232a2d}
+.cp-system-elev label{flex-basis:100%;text-align:center;font:600 11px Arial,sans-serif}
+.cp-system-elev input{display:block;width:100px;margin:3px auto;padding:3px;border:1px solid #7ca4a9;background:#11181b;color:#8ee1ed;text-align:center;font:600 12px Arial,sans-serif}
+.cp-live-targets .cp-system-pop{display:flex;flex-direction:column;padding:2px;background:#262a2d;container-type:inline-size}
+.cp-system-pop .cp-system-title{height:auto;min-height:1.8em;flex:0 0 auto;font-size:clamp(6px,4cqw,13px)}
+.cp-system-pop .cp-system-title button{height:100%;font-size:1.3em}
+.cp-system-pop .cp-system-body{padding:0;min-height:0;flex:1;overflow:hidden}
+.cp-system-body .gs-unit,.cp-system-body .gs-face{background:#262a2d}
+.cp-system-body .gs-unit{font-size:clamp(5px,3.75cqw,15px)}
+.cp-system-pop[data-group=Engine] .gs-expanded-group{display:grid;place-items:center;flex:1}
+.cp-system-pop[data-group=Engine] .gs-expanded-group button{font-size:1.5em;padding:.75em .6em}
+.cp-system-pop .gs-key.gs-lamp[aria-pressed=true]{background-color:#393e40}
+.cp-live-targets .cp-system-target[aria-expanded=true]{background:#005c96;mix-blend-mode:lighten;box-shadow:none}
+.cp-system-title button .manual-symbol { display:block; margin:auto; width:1.2em; height:1em; }

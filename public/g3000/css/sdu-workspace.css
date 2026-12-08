@@ -1,0 +1,48 @@
+/* Study modules share the installed SDU's CNS bar, title and five-key button bar. */
+.nsdu .sdu-module-content{
+  --pp-edge:#53595a;--pp-panel:#25292a;--pp-blue:#92e1ed;--pp-green:#88d68f;
+  padding:1.4cqw;min-width:0;background:#242829;color:#eef1f0;
+  font:500 3.65cqw/1.14 "Arial Narrow",Arial,sans-serif;
+}
+.nsdu .sdu-module-content :where(.prime-work,.native-page,.sbox,.fbox,.nc-work,.na-work,.coverageRow){
+  margin:0;min-width:0;max-width:100%;padding:1.6cqw;border:0;border-radius:0;
+  background:#25292a;color:inherit;font:inherit;
+}
+.nsdu .sdu-module-content :where(.sgrid,.fgrid,.native-grid,.pp-grid,.pp-form,.formrow,.nc-choice){
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,26cqw),1fr));gap:1cqw;
+}
+.nsdu .sdu-module-content :where(.sbox,.native-card,.pp-card,.pp-line){border-color:#464c4e;background:#2d3234}
+.nsdu .sdu-module-content :where(.pp-bar-title,.native-page > h3:first-child){display:none}
+.nsdu .sdu-module-content :where(button,input,select,textarea){box-sizing:border-box;min-width:0;max-width:100%;font-family:inherit;font-size:3.4cqw;line-height:1.15}
+.nsdu .sdu-module-content button{padding:1.2cqw 1.6cqw;min-height:7.3cqw;background:#3c4142;color:#f4f4f2;border:1px solid #555d5e;border-radius:.9cqw}
+.nsdu .sdu-module-content button[aria-pressed=true],.nsdu .sdu-module-content button.active{background:#075b95;color:#fff}
+.nsdu .sdu-module-content button:disabled{opacity:.45}
+.nsdu .sdu-module-content :where(h3,h4){font-size:4cqw;line-height:1.15;margin:1cqw 0}
+.nsdu .sdu-module-content :where(label,small,.pp-note,.nc-note,.native-ref){font-size:2.95cqw;line-height:1.2}
+.nsdu .sdu-module-content :where(.nc-selects,.nc-bar,.pp-row,.cmdrow,.native-keys){gap:1cqw;flex-wrap:wrap}
+.nsdu .sdu-module-content .nc-plot{height:48cqw;min-height:0}
+.nsdu .sdu-module-content :where(.nc-selects label,.na-work label){min-width:14cqw}
+.nsdu .sdu-module-content input,.nsdu .sdu-module-content select{min-height:6.8cqw}
+.nsdu .sdu-module-content button:focus-visible{outline:2px solid #8ee1ee;outline-offset:-2px}
+/* Fit the complete instrument between the trainer toolbar and footer. The available
+   height follows the actual bars when a translated label wraps or text is enlarged. */
+@media (min-height:580px){
+  body.console-open dialog#instrument.native-sdu-screen[open]{
+    display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;
+    height:min(94dvh,calc(100dvh - 4.9rem));overflow:auto;
+  }
+  body.console-open dialog#instrument.native-sdu-screen.instrument-wide[open]{
+    inset:1dvh 2vw auto auto;width:96vw;max-width:96vw;height:98dvh;max-height:98dvh;
+  }
+  #instrument.native-sdu-screen #appBody{
+    container-type:size;width:100%;min-height:0;margin:0 auto;padding:.35rem;
+  }
+  #instrument.native-sdu-screen #appBody > .nsdu:not(.ns-compact){
+    width:min(100cqw,calc(100cqh * 360 / 590));max-width:none;margin:0 auto;
+  }
+}
+@media (max-height:579px){
+  #instrument.instrument-wide.native-sdu-screen .nsdu:not(.ns-compact){
+    width:min(100%,max(250px,calc((96dvh - 140px) * .61017)));
+  }
+}

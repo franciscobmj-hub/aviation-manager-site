@@ -1,0 +1,22 @@
+.map-radial-viewport {position:relative;isolation:isolate}
+.map-radial-viewport .mapview {display:block;touch-action:manipulation}
+.map-radial-anchor {position:absolute;z-index:2;max-width:100%}
+.map-radial-ui {box-sizing:border-box;width:100%;max-height:185px;overflow:auto;overscroll-behavior:contain;background:#071116f5;color:#f4f7f8;border:1px solid #8dabb7;border-radius:5px;box-shadow:0 4px 15px #0009;font:600 12px/1.2 Arial,sans-serif;text-align:left;pointer-events:auto}
+.map-radial-ui .map-radial-heading {position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:4px;padding:2px 4px;background:#23333b;color:#fff;border-bottom:1px solid #627b85}
+.map-radial-ui .map-radial-heading b {flex:1;text-align:center}
+.map-radial-ui button {box-sizing:border-box;min-width:0;min-height:25px;height:auto;padding:3px 5px;color:#f3f8fa;background:linear-gradient(#39474d,#18262d);border:1px solid #6a808b;border-radius:3px;font:600 11px/1.15 Arial,sans-serif;cursor:pointer}
+.map-radial-ui button:disabled {opacity:.42;cursor:default}
+.map-radial-ui button:focus-visible {outline:2px solid cyan;outline-offset:-2px}
+.map-radial-ui .map-radial-close,.map-radial-ui .map-radial-back {min-width:25px;font-size:17px}
+.map-radial-ui .map-radial-body {display:grid;gap:3px;padding:5px}
+.map-radial-ui .map-radial-ring {display:grid;grid-template-columns:1.4fr 32px 1fr;gap:3px;align-items:center}
+.map-radial-ui .map-radial-left,.map-radial-ui .map-radial-right {display:grid;gap:3px}
+.map-radial-ui .map-radial-left button {border-radius:12px 3px 3px 12px}
+.map-radial-ui .map-radial-right button {border-radius:3px 12px 12px 3px}
+.map-radial-ui .map-radial-center {width:31px;height:31px;border:2px solid #c3e9ee;border-radius:50%;background:radial-gradient(circle,#4fe1ec 0 2px,#0b1e27 3px 9px,#23383f 10px)}
+.map-radial-ui .map-radial-bearing {text-align:center;font-variant-numeric:tabular-nums}
+.map-radial-ui .map-radial-mod,.map-radial-ui .map-radial-changes {color:#37f3ff}
+.map-radial-ui p {font:inherit;color:inherit;padding:2px;margin:0;line-height:1.25}
+.map-radial-ui .map-radial-feedback {color:#f5d18b}
+.map-radial-ui label {display:grid;gap:2px}
+.map-radial-ui input {width:100%;height:25px;padding:2px 4px;color:white;background:#122229;text-transform:uppercase;border:1px solid #66818d;border-radius:3px;font:inherit}

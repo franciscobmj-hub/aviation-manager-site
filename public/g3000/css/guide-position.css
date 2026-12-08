@@ -1,0 +1,74 @@
+/* Native SDU position window, Pilot's Guide figures 5-217 through 5-220. */
+.gp-unit {
+  height:100%; min-height:0; width:100%; position:relative; container-type:inline-size;
+  background:#242829; color:#f5f6f3; overflow:hidden; text-align:left;
+  font-family:"Barlow Semi Condensed","Arial Narrow","Roboto Condensed",Arial,sans-serif; font-weight:400; line-height:1.08;
+  font-variant-numeric:tabular-nums;
+}
+.gp-unit *, .gp-unit *::before, .gp-unit *::after {box-sizing:border-box}
+.gp-stage {position:absolute;inset:0;overflow:hidden;font-size:4.5cqw;background:#242829}
+.gp-stage button {font:inherit;color:inherit;text-transform:none;letter-spacing:normal;box-shadow:none;min-width:0;min-height:0;height:auto;margin:0;outline-offset:-.7cqw;cursor:pointer}
+.gp-stage button:focus-visible, .gp-stage input:focus-visible {outline:.65cqw solid #7fdef2}
+.gp-stage button:disabled {opacity:.35;cursor:default}
+.gp-main-title {font-size:4.1cqw;height:11.8cqw;padding:1.6cqw .6cqw;color:#e1e4e3}
+.gp-list {position:absolute;inset:11.8cqw 0 0;overflow:auto;padding:0 1.5cqw .6cqw .8cqw}
+.gp-list, .gp-table-scroll {scrollbar-width:thin;scrollbar-color:#747878 transparent;overscroll-behavior:contain}
+.gp-legend, .gp-table th>span {display:flex;align-items:center;gap:1cqw;color:#e4e5e3;white-space:nowrap}
+.gp-legend {height:6.2cqw;font-size:4.05cqw}
+.gp-legend::after, .gp-table th>span::before, .gp-table th>span::after {content:"";flex:1;border-top:.35cqw solid #888d8d}
+.gp-two {display:grid;grid-template-columns:1fr 1fr;gap:3cqw}
+.gp-two .gp-field {min-height:10.3cqw}
+.gp-field {min-width:0;text-align:left;display:flex;flex-direction:column;gap:.3cqw;line-height:1.08}
+.gp-cap {font-size:3.15cqw;color:#d5d7d6}
+.gp-value {display:block;color:#f8f9f7;font-size:4.9cqw;font-weight:500;white-space:pre-line;font-stretch:condensed}
+.gp-value small,.gp-table td small:not(.gp-nav) {font-size:65%;font-weight:400}
+.gp-field .gp-cyan {color:#98e0e4}
+.gp-field .gp-green {color:#8ed477}
+.gp-stage .gp-tile,.gp-stage .gp-key {background:#3d4142;border:0;border-radius:2cqw;text-align:center;white-space:pre-line;padding:1.5cqw;color:#f6f7f5}
+.gp-stage .gp-tile:not(:disabled):active,.gp-stage .gp-key:active,.gp-stage .gp-sensor-data:active {background:#2d697b}
+.gp-stage .gp-rnp {width:48%;height:20cqw;margin:2cqw 0 3.4cqw}
+.gp-rnp .gp-field {text-align:center}
+.gp-two .gp-tile {height:19.8cqw}
+.gp-coords {margin:.3cqw 0 3.3cqw}
+.gp-sensor-row {display:grid;grid-template-columns:23% 1fr;gap:1.1cqw;min-height:32cqw;margin:.5cqw 0 2.7cqw}
+.gp-stage .gp-switch {position:relative;white-space:pre-line;padding:2cqw;font-size:4.7cqw}
+.gp-lamp {display:block;background:#737777;border-radius:1cqw;width:40%;height:1.35cqw;position:absolute;left:30%;bottom:1.7cqw}
+.gp-lamp.is-lit {background:#8acc73}
+.gp-stage .gp-sensor-data {display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;overflow:hidden;padding:0;text-align:left;border:0;border-radius:1.9cqw;background:#3b4042}
+.gp-band {display:block;background:#34383a;color:#dce0df;padding:1.3cqw 3cqw;font-size:3.25cqw}
+.gp-grid {flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;align-items:center;padding:1.2cqw 2.8cqw;gap:.4cqw 1.6cqw}
+.gp-dialog {position:absolute;inset:1.2cqw 1.3cqw;border:.55cqw solid #747b7b;border-radius:1.2cqw;background:#242829;overflow:auto;scrollbar-width:thin}
+.gp-title {height:12.9cqw;display:flex;align-items:center;justify-content:center;position:relative;color:#f0f1ef;font-size:4cqw}
+.gp-stage .gp-back {position:absolute;inset:0 auto 0 1.3cqw;width:18cqw;padding:1.5cqw;border:0;background:transparent;text-align:center;color:#fff;font-size:7cqw}
+.gp-back svg {width:6.5cqw;height:6cqw;max-height:100%;vertical-align:middle}
+.gp-table-scroll {position:absolute;inset:15.2cqw .85cqw .85cqw 5.7cqw;overflow:auto;padding-right:1.2cqw}
+.gp-table {width:100%;table-layout:fixed;border:0;border-collapse:collapse;text-align:center;font-size:5.35cqw;line-height:1.03;color:#fff}
+.gp-table thead,.gp-table tbody,.gp-table tr,.gp-table td,.gp-table th {padding:0;border:0;background:transparent;color:inherit}
+.gp-table th {height:7.1cqw;font-weight:400;font-size:3.6cqw}
+.gp-table th>span {justify-content:center;padding-right:1.65cqw;gap:.5cqw}
+.gp-table td {height:8.45cqw;vertical-align:middle;font-size:5.35cqw}
+.gp-table td:first-child {text-align:left;white-space:nowrap}
+.gp-table .gp-nav {display:inline-block;min-width:13.1cqw;font-size:3.7cqw;color:#d7dad9}
+.gp-disabled-title {margin-top:2.6cqw;font-size:3.9cqw;height:7.4cqw}
+.gp-disabled .gp-tile {width:calc(100% - 1.8cqw);min-height:12.8cqw;font-size:4.05cqw}
+.gp-disabled .gp-add {height:18.7cqw;margin-top:1.7cqw}
+.gp-option.gp-tile {position:relative;display:block;width:89%;min-height:14cqw;margin:1.2cqw auto;padding:3.2cqw 2cqw}
+.gp-stage .gp-option[aria-pressed] {padding-bottom:5cqw}
+.gp-option .gp-lamp {width:20%;left:40%;bottom:1cqw}
+.gp-detail {padding:2cqw 4cqw}
+.gp-detail .gp-field {margin:3cqw 0}
+.gp-question {text-align:center}
+.gp-pad {padding:1.6cqw;display:grid;grid-template-columns:57% 1fr;gap:1.6cqw}
+.gp-pad-read {grid-column:1/-1;display:grid;grid-template-columns:57% 1fr;gap:1.6cqw;min-height:13.4cqw}
+.gp-pad-read input,.gp-coordinate-input {width:100%;min-width:0;appearance:none;border:0;background:#202427;color:#b2e8eb;font:inherit;font-size:7.4cqw;text-align:center}
+.gp-pad-read input::placeholder {color:#a3d7d8;opacity:.9}
+.gp-pad-read svg,.gp-enter svg {max-width:70%;width:14cqw;height:8cqw}
+.gp-error {grid-column:1/-1;color:#ffd787;font-size:3.2cqw;line-height:1.16}
+.gp-error:empty {display:none}
+.gp-keys {display:grid;grid-template-columns:repeat(3,1fr);gap:1cqw}
+.gp-stage .gp-key {height:12.7cqw;font-size:5cqw;border-radius:50%}
+.gp-stage .gp-restore {align-self:start;min-height:13.5cqw}
+.gp-pad .gp-enter {grid-column:2;min-height:12cqw;border:.4cqw solid #b7baba}
+.gp-pad.is-alpha .gp-keys {grid-column:1/-1;grid-template-columns:repeat(8,1fr)}
+.gp-pad.is-alpha .gp-key {height:9.8cqw;font-size:4.25cqw;border-radius:1.1cqw}
+.gp-coordinate-input {display:block;margin:2cqw auto;padding:2cqw;width:88%;font-size:4.5cqw}

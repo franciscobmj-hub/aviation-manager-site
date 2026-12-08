@@ -1,0 +1,17 @@
+.mfw-pane-layer .mfw-menu-segment{display:flex;align-items:center;gap:.2em}
+.mfw-pane-layer .mfw-menu-segment>button{flex:1 1 0;min-width:0}
+.mfw-pane-layer .mfw-mode-label{text-align:center;font-size:.88em}
+.mfw-pane-layer button:disabled,.mfw-radar-controls button:disabled{opacity:.42;cursor:default}
+.mfw-radar-caution{padding:.45em;text-align:center}
+.mfw-radar-controls{position:absolute;z-index:3;container-type:size;pointer-events:none;color:#f1f3ef;font-family:"Arial Narrow",Arial,sans-serif}
+.mfw-radar-controls[hidden],.mfw-radar-controls [hidden]{display:none}
+.mfw-radar-controls button{font:inherit;color:inherit;background:#34393b;border:1px solid #51585a;border-radius:.22em;pointer-events:auto;cursor:pointer}
+.mfw-radar-controls button:focus-visible{outline:2px solid #76deec}
+.mfw-radar-controls output,.mfw-radar-sector span{color:#9bdfe6}
+.mfw-radar-adjust{position:absolute;bottom:9%;display:flex;align-items:center;flex-direction:column;gap:.15em;min-width:9%;font-size:min(2.9cqw,3.6cqh);line-height:1.05}
+.mfw-radar-adjust button{height:1.9em;min-width:2.15em}
+.mfw-tilt{left:1%}.mfw-gain{right:1%}
+.mfw-radar-sector{display:flex;align-items:center;gap:.3em;position:absolute;bottom:1%;left:50%;transform:translateX(-50%);font-size:min(2.9cqw,3.6cqh)}
+.mfw-radar-sector button{height:1.9em;min-width:2em}
+.mfw-radar-sector [aria-pressed=true]{border-bottom:2px solid #8bd264}
+.mfw-radar-sector>span{white-space:pre;text-align:center;line-height:1}
