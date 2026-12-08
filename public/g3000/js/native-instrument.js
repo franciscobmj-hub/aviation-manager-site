@@ -3,7 +3,7 @@ globalThis.NativeInstrument = (() => {
   'use strict';
   const providers = () => [globalThis.FigureComms, globalThis.FigureSDU, globalThis.FigurePFD,
     globalThis.FigureExtra, globalThis.FigurePhysical].filter(Boolean);
-  const specialized=()=>[globalThis.CockpitPanel?.pfwStudy,globalThis.PerfPlanMFW,globalThis.GuideFlightPlan,globalThis.GuideDeparturePerf,globalThis.GuideProcedures,globalThis.GuideTraffic,globalThis.GuideLanding,globalThis.GuidePosition,globalThis.GuideDatabases,globalThis.GuidePfdEntries,globalThis.GuideInit,globalThis.GuideDatalink,globalThis.GuideTrip,globalThis.GuideTimers,globalThis.GuideSettings,globalThis.GuideSystems,globalThis.GuideFMS,globalThis.NativeSDU,globalThis.GuideFace].filter(Boolean);
+  const specialized=()=>[globalThis.CockpitPanel?.pfwStudy,globalThis.PerfPlanMFW,globalThis.FlightPlanOptions,globalThis.GuideFlightPlan,globalThis.GuideDeparturePerf,globalThis.GuideProcedures,globalThis.GuideTraffic,globalThis.GuideLanding,globalThis.GuidePosition,globalThis.GuideDatabases,globalThis.GuidePfdEntries,globalThis.GuideInit,globalThis.GuideDatalink,globalThis.GuideTrip,globalThis.GuideTimers,globalThis.GuideSettings,globalThis.GuideSystems,globalThis.GuideFMS,globalThis.NativeSDU,globalThis.GuideFace].filter(Boolean);
   const renderer=id=>specialized().find(module=>module.has(id));
   function reviewed(id){return Boolean(route(id)||renderer(id)||globalThis.NativeCharts?.hasBanner(chartViews[id]));}
   // A diagram or excerpt has no operational destination unless its own view exists.
@@ -194,7 +194,7 @@ globalThis.NativeInstrument = (() => {
   });
   const glyph = label => globalThis.ManualSymbols?.markup(label)||'';
   function mount(host,id,hooks={}) {
-    const implementation=renderer(id);
+    const implementation=hooks.example ? specialized().find(provider=>provider!==globalThis.FlightPlanOptions && provider.has(id)) : renderer(id);
     if(implementation===globalThis.GuideFace && implementation){
       const execute=(c,local)=>{
         const a=c.action;

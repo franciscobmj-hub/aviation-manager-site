@@ -4,12 +4,12 @@ globalThis.NativeSDU = (() => {
   'use strict';
   const home = ['U58-1','U60-1','U61-1','U62-1'];
   const groups = ['FMS','Connect','Aircraft Systems','Settings & Tools'];
-  const aliases = {'4-81':'4-68','4-89':'4-68','4-93':'4-68','4-99':'4-68','4-102':'4-68','5-3':home[0],'5-70':home[0],'5-76':home[0],'5-142':home[0],'5-164':home[0],'4-19':'4-11','4-109':'4-114','4-116':'4-114','4-112':'4-23','4-113':'4-23','4-118':'4-23','1-38':home[3],'1-32':'1-31','1-33':'1-31','1-34':'1-31','4-4':'4-7','4-10':'4-7','4-24':'4-25','4-42':'4-30','4-51':'4-59','4-62':'4-59','4-60':'4-59'};
+  const aliases = {...Object.fromEntries(['5-83','5-84','5-85','5-86','5-87','5-88','5-89','5-90','5-91'].map(id=>[id,'5-82'])),'4-81':'4-68','4-89':'4-68','4-93':'4-68','4-99':'4-68','4-102':'4-68','5-3':home[0],'5-70':home[0],'5-76':home[0],'5-142':home[0],'5-164':home[0],'4-19':'4-11','4-109':'4-114','4-116':'4-114','4-112':'4-23','4-113':'4-23','4-118':'4-23','1-38':home[3],'1-32':'1-31','1-33':'1-31','1-34':'1-31','4-4':'4-7','4-10':'4-7','4-24':'4-25','4-42':'4-30','4-51':'4-59','4-62':'4-59','4-60':'4-59'};
   const radioPage = {COM1:'4-6',COM2:'4-8',NAV1:'4-35',NAV2:'4-33',XPDR:'4-59'};
   const pageRadio = Object.fromEntries(Object.entries(radioPage).map(([radio,id]) => [id,radio]));
   const titles = {...Object.fromEntries(home.map(id => [id,'Apps'])),...Object.fromEntries(Object.entries(pageRadio).map(([id,r]) => [id,r==='XPDR'?'Transponder':r+' Standby'])),
     '8-110':'Subscription Services','8-111':'SXM Radio','1-31':'Displays','7-6':'Displays','4-7':'Audio & Radios','4-30':'Audio & Radios','8-32':'Apps','8-53':'Apps','4-66':'Apps','4-25':'Audio & Radios','4-52':'Audio & Radios Menu','4-63':'Flight ID','4-23':'Audio & Radios Menu','4-114':'Audio & Radios','4-117':'Audio Clicks','4-115':'Entertainment Mute Settings','4-11':'Find COM Frequency','4-34':'Find NAV Frequency','4-53':'XPDR Mode','4-67':'CPDLC','4-68':'CPDLC','4-69':'ATC Datalink Status','4-70':'ATC Datalink Status','4-75':'ATC Datalink Status','4-76':'ATC Datalink Status','4-77':'ATC Datalink Status','4-105':'ATC Datalink Menu','4-106':'ATC Datalink Menu','4-107':'ATC Datalink Menu',
-    '5-112':'Heading Leg','5-71':'Direct To','5-82':'Insert Waypoint or Route','5-98':'Active Flight Plan','5-80':'Modified Flight Plan','5-93':'Waypoint Options','5-95':'Flight Plans','5-77':'Flight Plans'};
+    '5-112':'Heading Leg','5-71':'Direct To','5-82':'Insert Waypoint or Route','5-98':'Active Flight Plan','5-80':'Modified Flight Plan','5-93':'Waypoint Options','5-95':'Flight Plans','5-77':'Stored Flight Plans'};
   const apps = [
     [['Direct To','5-71'],['PROC','5-154'],['Inhibits','@Inhibits'],['Flight Plan','5-98'],['PERF VNAV','5-184'],['Waypoint Info','5-47'],['Nearest','5-55'],['User WPTs','5-60'],['Fixes','5-69'],['POS Sensors','5-217'],['Initialization','1-58']],
     [['CPDLC','4-67'],['ACARS','8-58'],['Phone','8-40'],['Text','8-54'],['POS Reports','@Position Reports'],['Contacts','8-39'],['SXM Radio','8-111'],['Connections','8-43'],['Pair Device','@Connectivity']],
@@ -397,35 +397,64 @@ globalThis.NativeSDU = (() => {
     const ops=[['Direct To','go:5-71'],['Delete','fms:remove'],['Activate Leg','fms:activateLeg'],['Insert Before','keyboard:before'],['Along Track','do:offset:open'],['Insert After','keyboard:after'],['Hold','go:5-117'],['Load Airway','open:Airway Entry'],['Parallel Offset','do:parallel:open'],['Heading Leg','go:5-112'],['Create Fix','go:5-69'],['Create User','go:5-60'],['Fly Over','fms:flyOver'],['Info','go:5-47']];
     return '<div class="ns-opts">'+val(id,'ns-cyan')+'<div class="ns-optiongrid">'+ops.map(([label,action])=>btn(action,label,esc(label)+(label==='Fly Over'&&p.flyOver?.[id]?' ●':''),'',label==='Fly Over'?!!p.flyOver?.[id]:undefined)).join('')+'</div></div>';
   }
-  const storageKey='pc12.native.sdu.routes.v1';
-  let stored={slots:[null,null,null],log:[]};
-  try {
-    const raw=JSON.parse(localStorage.getItem(storageKey));
-    if(raw&&Array.isArray(raw.slots)&&raw.slots.length===3&&Array.isArray(raw.log)) stored=raw;
-  }catch{}
-  function standbyPlan(index){return Number.isInteger(index)&&stored.slots[index]?structuredClone(stored.slots[index]):null;}
-  function writeStandby(index,plan){
-    if(!Number.isInteger(index)||index<0||index>=stored.slots.length||!Array.isArray(plan?.route))return false;
-    const slots=[...stored.slots];slots[index]=structuredClone(plan);
-    try{localStorage.setItem(storageKey,JSON.stringify({...stored,slots}));}
-    catch{throw Error('Não foi possível salvar o plano standby neste dispositivo.');}
-    stored.slots=slots;globalThis.dispatchEvent(new CustomEvent('standby-plan-change'));return true;
-  }
-  function copyToStandby(index){
-    if(!Number.isInteger(index)||index<0||index>=stored.slots.length)return false;
-    const f=globalThis.FlightSuite.state();
-    return writeStandby(index,{route:[...f.route],airportRunways:structuredClone(f.airportRunways||{}),holds:structuredClone(f.hold||{}),airways:structuredClone(f.airways||[]),flyOver:{...f.flyOver},headings:{...f.headings},constraints:{...f.constraints},legRestrictions:structuredClone(f.legRestrictions||{}),proc:structuredClone(f.procedures||{}),waypoints:f.route.map(id=>f.points.find(w=>w.id===id)).filter(Boolean).map(w=>({...w}))});
-  }
-  function saveStore() {try{localStorage.setItem(storageKey,JSON.stringify(stored));}catch{}}
+  const memory=window.SduFlightPlans;
+  const {standbyPlan,writeStandby,copyToStandby}=memory;
+  const planTitle=m=>m.session.catalog?.mode==='store'?'Store Flight Plan':
+    ({options:'Stored Flight Plan Options',edit:'Edit Stored Flight Plan',new:'New Stored Flight Plan',
+      delete:'Delete Stored Flight Plan',copy:'Copy to Standby',replace:'Replace Standby Flight Plan',
+      load:'Load to Active',invert:'Invert & Load to Active'}[m.session.catalog?.mode]||'Stored Flight Plans');
   function planList(m) {
-    const slot=m.session.slot;
-    const slotName=i=>'Standby Flight Plan '+(i+1);
-    if(slot==='log') return '<div class="ns-stack">'+(stored.log.length?stored.log.map(row=>'<div class="ns-log">'+cap(new Date(row.time).toLocaleString('pt-BR'))+val(row.route.join(' / '))+'</div>').join(''):'<p class="ns-empty">No executed flight plans</p>')+'</div>';
-    if(Number.isInteger(slot)){
-      const item=stored.slots[slot];
-      return '<div class="ns-stack">'+(item?'<div class="ns-log">'+cap('Route')+val(item.route.join(' / '))+'</div>':'<p class="ns-empty">Empty flight plan</p>')+btn('store-slot','Copy active route to standby')+(item?btn('load-slot','Load route into MOD',val('Load into MOD'),'ns-enter'):'')+'</div>';
+    if(m.id==='5-95'&&(m.session.slot==='log'||m.hooks.sub==='log')){
+      const list=memory.flightLog();
+      return '<div class="ns-stack">'+(list.map(row=>'<div class="ns-log">'+cap(new Date(row.time).toLocaleString('pt-BR'))+val(row.route.join(' / '))+'</div>').join('')||'<p class="ns-empty">No executed flight plans</p>')+'</div>';
     }
-    return '<div class="ns-stack">'+btn('go:5-98','Active Flight Plan',cap('Active Flight Plan')+val(m.flight.route[0]+' / '+m.flight.route.at(-1),'ns-active'))+stored.slots.map((p,i)=>btn('slot:'+i,slotName(i),esc(slotName(i))+cap(p?p.route[0]+' / '+p.route.at(-1):'Empty'))).join('')+btn('slot:log','Flight Log')+'</div>';
+    if(m.id==='5-95')return '<div class="ns-stack">'+btn('plan-view:active','Active Flight Plan')+
+      [0,1,2].map(i=>btn('plan-view:'+i,'Standby Flight Plan '+(i+1),val('Standby Flight Plan '+(i+1))+cap(standbyPlan(i)?.route?.join(' / ')||'Empty'))).join('')+
+      btn('go:5-77','Stored Flight Plans')+btn('slot:log','Flight Log')+'</div>';
+    const c=m.session.catalog||{},item=memory.storedPlan(c.id),action=(key,label)=>btn('catalog:'+key,label);
+    const route=p=>(p?.route||[]).map(id=>p.waypoints?.find(w=>w.id===id)?.offsetLabel||id).join(' → ');
+    const field=(id,label,value)=>'<label class="ns-field">'+cap(label)+'<input data-catalog-field="'+id+'" aria-label="'+esc(label)+'" value="'+esc(value||'')+'"></label>';
+    let body='';
+    if(['edit','new','store'].includes(c.mode)){
+      const p=c.mode==='store'?c.source:c.mode==='edit'?item?.plan:null;
+      body=field('name','Comment',c.name??item?.name??(p?[p.route[0],p.route.at(-1)].join(' / '):''))+
+        (c.mode==='store'?'<div class="ns-log">'+cap('Route')+val(route(p))+'</div>':field('route','Origem · fixos em rota · destino',c.route??p?.route?.join(' ')))+
+        action('save',c.mode==='store'?'OK · Store':'Save')+action('cancel','Cancel');
+    }else if(c.mode==='copy')body=[0,1,2].map(i=>action('slot:'+i,'Standby Flight Plan '+(i+1)+' · '+(standbyPlan(i)?.route?.join(' / ')||'Empty'))).join('');
+    else if(['delete','replace','load','invert'].includes(c.mode))body='<div class="ns-log">'+val(item?.name||'')+cap(c.mode==='replace'?'Substituir Standby Flight Plan '+(c.slot+1)+'?':planTitle(m)+'?')+'</div>'+action('confirm','OK')+action('cancel','Cancel');
+    else if(c.mode==='options'&&item){
+      body='<div class="ns-log">'+val(item.name)+cap(route(item.plan))+'</div>'+action('edit','Edit / Rename')+action('load','Load to Active')+
+        action('invert','Invert & Load to Active')+action('copy','Copy to Standby')+action('duplicate','Duplicate')+action('delete','Delete');
+    }else{
+      body=action('new','New Flight Plan')+memory.storedPlans().map(r=>btn('catalog:select:'+r.id,r.name,val(r.name)+cap(route(r.plan)))).join('');
+      if(!memory.storedPlans().length)body+='<p class="ns-empty">No stored flight plans</p>';
+    }
+    return '<div class="ns-stack">'+body+'</div>';
+  }
+  function catalogAction(v,value,m,go){
+    const s=m.session, c=s.catalog||{}, [op,param]=value.split(':');
+    if(op==='new')s.catalog={mode:'new'};
+    else if(op==='select')s.catalog={mode:'options',id:param};
+    else if(op==='cancel'){
+      if(c.mode==='store'){v.hooks.back?.();return;}
+      s.catalog=c.id?{mode:'options',id:c.id}:{};
+    }else if(['edit','delete','load','invert','copy'].includes(op))s.catalog={mode:op,id:c.id};
+    else if(op==='duplicate'){const r=memory.storedPlan(c.id);s.catalog={mode:'options',id:memory.storePlan(r.plan,r.name+' · cópia')};}
+    else if(op==='slot'){
+      const slot=Number(param);
+      if(standbyPlan(slot)?.route?.length)s.catalog={mode:'replace',id:c.id,slot};
+      else{memory.copyStoredToStandby(c.id,slot);s.catalog={mode:'options',id:c.id};inform(v,'Copiado para Standby '+(slot+1)+'.');}
+    }else if(op==='confirm'){
+      if(c.mode==='replace'){memory.copyStoredToStandby(c.id,c.slot);s.catalog={mode:'options',id:c.id};}
+      if(c.mode==='delete'){memory.deleteStored(c.id);s.catalog={};}
+      if(c.mode==='load'||c.mode==='invert'){memory.activateStored(c.id,c.mode==='invert');go('5-80');}
+    }else if(op==='save'){
+      const name=v.root.querySelector('[data-catalog-field="name"]')?.value;
+      const original=c.id?memory.storedPlan(c.id)?.plan:null;
+      const plan=c.mode==='store'?c.source:memory.editRoute(original,v.root.querySelector('[data-catalog-field="route"]')?.value);
+      const id=c.mode==='edit'?memory.writeStored(c.id,plan,name):memory.storePlan(plan,name);
+      s.catalog={mode:'options',id};inform(v,'Plano salvo no catálogo.');
+    }
   }
   // Rev. A figs. 8-110/111 and p. 773. Only the figure example carries the printed subscription.
   const weatherProducts=[
@@ -529,7 +558,7 @@ globalThis.NativeSDU = (() => {
     const detailTitle=sxmTitle||(['1-31','7-6'].includes(m.id)&&m.session.bearingMenu?'Bearing Pointers':
       m.id==='5-71'&&m.session.courseEntry?'Course':
       m.id==='5-82'&&m.session.resultList?'Find':
-      ['5-77','5-95'].includes(m.id)&&slot!=null?(slot==='log'?'Flight Log':'Standby Flight Plan '+(slot+1)):null);
+      ['5-77','5-95'].includes(m.id)?(slot==='log'||m.hooks.sub==='log'?'Flight Log':m.id==='5-95'?'Flight Plans':planTitle(m)):null);
     const wmHeading=['1-31','7-6'].includes(m.id)&&!detailTitle;
     const headingControl=cpInboxIds.includes(m.id)?'<span class="ns-displays-title">CPDLC<b aria-hidden="true">▾</b></span>':wmHeading?'<span class="ns-displays-title">'+esc(heading)+'<b aria-hidden="true">▾</b></span>':audioPageActive||m.id==='4-59'?btn('audio-source',heading,esc(heading)+icon('Dropdown'),'ns-choose-heading'):'<span>'+esc(detailTitle||heading)+'</span>';
     const switcher=m.session.sourceMenu?'<div class="ns-source-list">'+['Pilot Audio','Copilot Audio','Transponder'].map(x=>btn('audio-select:'+x,x)).join('')+'</div>':'';
@@ -543,7 +572,8 @@ globalThis.NativeSDU = (() => {
     const children=before+'<div class="ns-body">'+content(v,m)+'</div>'+after;
     if(children===v.html)return;
     const focused=v.root.contains(document.activeElement)?document.activeElement:null;
-    const command=focused?.dataset.ns,field=focused?.dataset.nsChange;
+    const command=focused?.dataset.ns,field=focused?.dataset.nsChange,catalogField=focused?.dataset.catalogField;
+    const caret=catalogField?[focused.selectionStart,focused.selectionEnd]:null;
     const positions=new Map([...v.root.querySelectorAll('.ns-body,.ns-legs,.ns-list,.ns-stack,.ns-results,.ns-channel-list,.ns-wm-pfw')].map(node=>[node.className,node.scrollTop]));
     if(v.window && v.html!==null){
       // Keep the actual inner page connected while radio values or footer lamps change.
@@ -563,7 +593,10 @@ globalThis.NativeSDU = (() => {
       const pane=v.root.querySelector('.ns-wm-pfw');
       if(pane){pane.scrollTop=pane.scrollHeight;v.wmScrolled=true;}
     }
-    if(command||field) {
+    if(catalogField){
+      const replacement=v.root.querySelector('[data-catalog-field="'+catalogField+'"]');
+      if(replacement){replacement.focus({preventScroll:true});replacement.setSelectionRange(...caret);}
+    }else if(command||field) {
       const replacement=[...v.root.querySelectorAll('button,select,input')].find(el=>command?el.dataset.ns===command:el.dataset.nsChange===field);
       (replacement||v.root).focus({preventScroll:true});
     }
@@ -596,7 +629,12 @@ globalThis.NativeSDU = (() => {
     if(m.id==='4-23'&&s.audioSub){s.audioSub=null;return;}
     if(m.id==='5-71'&&s.courseEntry){s.courseEntry=null;return;}
     if(m.id==='5-82'&&s.resultList){s.resultList=false;return;}
-    if(['5-77','5-95'].includes(m.id)&&s.slot!=null){s.slot=null;return;}
+    if(m.id==='5-95'&&s.slot==='log'&&m.hooks.sub!=='log'){s.slot=null;return;}
+    if(['5-77','5-95'].includes(m.id)&&s.catalog?.mode){
+      const c=s.catalog;if(c.mode==='store'){v.hooks.back?.();return;}
+      if(c.mode==='edit'){catalogAction(v,'save',m);return;}
+      s.catalog=c.id&&c.mode!=='options'?{mode:'options',id:c.id}:{};return;
+    }
     if(['1-31','7-6'].includes(m.id)&&s.bearingMenu){delete s.bearingMenu;return;}
     if(pages.get(m.id)?.onBack?.(m))return;
     if(pageRadio[m.id])globalThis.FigureSDU?.cancelTuning?.(pageRadio[m.id],v.hooks);
@@ -604,7 +642,7 @@ globalThis.NativeSDU = (() => {
   }
   function perform(v,cmd) {
     const [kind,...parts]=cmd.split(':'),value=parts.join(':'),m=read(v.id,v.hooks),s=m.session;
-    const go=id=>{s.message='';v.hooks.figure?.(id);};
+    const go=(id,params)=>{s.message='';v.hooks.figure?.(id,params);};
     const operate=name=>(v.hooks.operate||v.hooks.open)?.(name,{live:true});
     const dispatch=(key,quiet=false)=>globalThis.FigureSDU.dispatch(key,{...v.hooks,figure:go,operate,message:msg=>{if(!quiet)inform(v,msg);}});
     const audio=audioFor(m);
@@ -786,13 +824,9 @@ globalThis.NativeSDU = (() => {
       case 'fms':{
         const out=control(value,{id:m.flight.selected});go(out.mod?'5-80':'5-98');break;
       }
-      case 'slot':s.slot=value==='log'?'log':value==='home'?null:Number(value);break;
-      case 'store-slot':{
-        const route=[...m.flight.route];
-        copyToStandby(s.slot);
-        inform(v,'Standby Flight Plan '+(s.slot+1)+' · '+route.join(' / '));refresh();break;
-      }
-      case 'load-slot':control('standbyRoute',stored.slots[s.slot]);go('5-80');break;
+      case 'plan-view':v.hooks.figure?.('5-98',{routeSeat:false,example:false,...(value==='active'?{}:{sub:'standby:'+value})});break;
+      case 'catalog':catalogAction(v,value,m,go);break;
+      case 'slot':s.slot=value==='log'?'log':null;break;
     }
   }
   function keydown(v,e) {
@@ -851,11 +885,21 @@ globalThis.NativeSDU = (() => {
   const frameDefaults={
     findRadio:'COM1',filter:'Recent',presetEditor:null,presetField:null,reorder:false,moveFrom:null,
     editVfr:null,sourceMenu:false,audioSub:null,flightText:null,flightFresh:true,bearingMenu:null,
-    courseEntry:null,headingId:null,headingDigits:'',headingFresh:true,resultList:false,slot:null,
+    courseEntry:null,headingId:null,headingDigits:'',headingFresh:true,resultList:false,slot:null,catalog:null,
     subscriptionTab:'SiriusXM',connextDetail:false,sxmPage:null,sxmDigits:''
   };
   function mount(host,id,hooks={},embedded=null) {
     if(!host||!embedded&&!has(id))return false;
+    if(!embedded&&canonical(id)==='5-82'&&globalThis.RouteKeypad){
+      const intent=hooks.sub?.routeIntent||'insert',direct=intent==='direct';
+      const f=globalThis.FlightSuite.state(),route=f.mod?.route||f.route;
+      const goBack=()=>hooks.back?.();
+      return mountWindow(host,{...hooks,id:'5-82',ownsTitle:true,title:direct?'Select Direct To Waypoint':'Insert Waypoint or Route'},inner=>
+        globalThis.RouteKeypad.open(inner,{mode:direct?'waypoint':'route',focus:!hooks.compact,
+          ref:['before','after'].includes(intent)?f.selected:undefined,side:intent==='after'?'after':'before',create:!direct&&route.length<2,
+          onSelect:direct?id=>globalThis.FlightSuite.control('select',{id}):null,
+          onDone:()=>{(hooks.returnToFigure||hooks.figure)?.(direct?'5-71':'5-80',{routeSeat:false});},onCancel:goBack}));
+    }
     unmount(host);const key=canonical(id),root=document.createElement('section');
     root.className='nsdu'+(hooks.compact?' ns-compact':'');
     root.setAttribute('aria-label',(embedded?.title||title(key)||'SDU')+' · '+(hooks.display||'SDU1'));
@@ -876,12 +920,21 @@ globalThis.NativeSDU = (() => {
       Object.assign(state,frameDefaults,{findRadio:requestedRadio},hooks.pageState?.nativePanel);
       state.message='';state.page=key;state.frame=hooks.pageState;
     }
+    if(['5-77','5-95'].includes(key)&&state.catalog==null){
+      const match=/^store:(active|standby:([0-2]))$/.exec(String(hooks.sub||''));
+      const source=match&&(match[1]==='active'?memory.activePlan():standbyPlan(+match[2]));
+      state.catalog=source?{mode:'store',source}:{};
+      if(hooks.sub==='log')state.slot='log';
+    }
     if(id==='4-19'&&!hooks.pageState?.nativePanel){state.findRadio='COM1';state.filter='Presets';}
     const options={signal:v.events.signal};
     root.addEventListener('click',e=>{
       const target=e.target.closest('[data-native-page]');
       if(target){e.stopPropagation();pages.get(key)?.onAction?.(target.dataset.nativePage,read(key,v.hooks),()=>refresh(host));return;}
       const button=e.target.closest('[data-ns]');if(!button)return;e.stopPropagation();guarded(v,button.dataset.ns);},options);
+    root.addEventListener('input',e=>{
+      const field=e.target.dataset.catalogField;if(field&&state.catalog)state.catalog[field]=e.target.value;
+    },options);
     root.addEventListener('change',e=>{
       const {nativeChange}=e.target.dataset;
       if(nativeChange!==undefined){pages.get(key)?.onChange?.(nativeChange,e.target.value,read(key,v.hooks),()=>refresh(host));return;}
@@ -909,14 +962,15 @@ globalThis.NativeSDU = (() => {
   window.addEventListener('panel-static-change',schedule);
   window.addEventListener('flight-change',e=>{
     const n=e.detail?.state;
+    if(n?.position)try{memory.positionChanged(n.position,!['position','plan','navigation'].includes(e.detail.reason));}catch{}
     if(n&&e.detail?.reason==='plan'){
       if(previousPlan&&!n.mod&&JSON.stringify(previousPlan.route)===JSON.stringify(n.route)&&previousPlan.leg===n.activeLeg&&previousPlan.direct===n.direct&&previousPlan.changed){
-        stored.log.unshift({time:Date.now(),route:[...n.route]});stored.log=stored.log.slice(0,30);saveStore();
+        try{memory.logExecution(n.route);}catch{}
       }
       previousPlan=n.mod?{route:[...n.mod.route],leg:n.mod.leg,direct:n.mod.direct,changed:n.mod.direct!==n.direct||n.mod.leg!==n.activeLeg||JSON.stringify(n.mod.route)!==JSON.stringify(n.route)}:null;
     }else if(n&&!n.mod)previousPlan=null;
     schedule();
   });
   window.addEventListener('native-input',e=>{for(const v of views.values())if(!e.detail?.display||e.detail.display===v.hooks.display)paint(v);});
-  return Object.freeze({standbyPlan,copyToStandby,writeStandby,standbyRoute:()=>stored.slots.find(x=>x?.route?.length)?.route?.slice()||[],has,canonical,title,mount,mountPage,mountWindow,registerPage,hasPage:id=>pages.has(canonical(id)),unmount,refresh,read,icon});
+  return Object.freeze({...memory,standbyRoute:()=>[0,1,2].map(standbyPlan).find(x=>x?.route?.length)?.route?.slice()||[],has,canonical,title,mount,mountPage,mountWindow,registerPage,hasPage:id=>pages.has(canonical(id)),unmount,refresh,read,icon});
 })();

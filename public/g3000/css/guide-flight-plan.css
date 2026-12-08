@@ -48,3 +48,20 @@
 .gfp-modified .gfp-head .gfp-plan-selector:not(.gfp-on) span{color:#151f20}
 .gfp-modified .gfp-changed>.gfp-wpt{outline:1px dashed #94dfe5;outline-offset:-2px}
 .gfp-modified .gfp-edit-row [data-fpl="execute"]{color:#172020;background:#dbe5e3}
+
+.gfp-scroll{container-type:inline-size}
+.gfp .gfp-table{--wpt:44cqw;--field:28cqw;width:296cqw;min-width:100%}
+.gfp-mfw .gfp-table{--wpt:49cqw;--field:25.5cqw;width:278.5cqw}
+.gfp .gfp-row{grid-template-columns:var(--wpt) repeat(9,var(--field))}
+.gfp .gfp-row>.gfp-wpt,.gfp .gfp-captions>span:first-child{z-index:2}
+.gfp-modified .gfp-row.gfp-changed>*,.gfp-modified .gfp-row>.gfp-edit-cell{outline:1px dashed #94dfe5;outline-offset:-2px}
+.gfp-row.gfp-pending>.gfp-wpt{border-left:.28em dashed #85e5ee;color:#b2eaf0}
+.gfp-mark.faf{clip-path:polygon(40% 0,60% 0,60% 36%,100% 36%,100% 58%,60% 58%,60% 100%,40% 100%,40% 58%,0 58%,0 36%,40% 36%);background:#fff}
+.gfp-mark.mapfix{clip-path:polygon(0 0,100% 0,85% 36%,15% 36%,15% 100%,0 100%);background:#fff}
+.gfp-mark.missed,.gfp-mark.offset{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);background:#a6e5ec}
+.gfp-mark.vor{clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
+.gfp-mark.ndb{clip-path:none;border:2px dotted #a5d3df;border-radius:50%;background:transparent}
+.gfp-mark.user{clip-path:none;background:#dfac83}
+@keyframes gfp-exec-pulse{50%{background:#465253;color:white}}
+.gfp-modified .gfp-exec-ready{animation:gfp-exec-pulse 1.4s infinite}
+@media(prefers-reduced-motion:reduce){.gfp-modified .gfp-exec-ready{animation:none;outline:2px solid #91e0e8}}

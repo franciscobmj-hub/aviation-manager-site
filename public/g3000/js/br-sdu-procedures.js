@@ -35,9 +35,13 @@ window.BrSduProcedures = (() => {
     return control;
   }
   function plan(s) {
-    if (s.slot != null) return window.NativeSDU.standbyPlan(s.slot) || {route:[],proc:{}};
-    const flight = suite().state();
-    return flight.mod || {...flight, proc:flight.procedures};
+    const flight=suite().state();
+    const primary=s.slot!=null ? window.NativeSDU.standbyPlan(s.slot) : flight.mod||{...flight,proc:flight.procedures};
+    return (s.alternate ? structuredClone(primary?.alternate) : primary) || {route:[],proc:{}};
+  }
+  function writeRecord(s,p) {
+    if(s.alternate)globalThis.FlightPlanOptions.writeAlternate(s.slot,p);
+    else if(!window.NativeSDU.writeStandby(s.slot,p))throw Error('Não foi possível atualizar o plano standby.');
   }
   const endpoint = (p, kind) => kind === 'SID' ? p.route[0] : p.route.at(-1);
   const defaultAirport = (p, kind) => endpoint(p,kind) || '';
@@ -49,7 +53,7 @@ window.BrSduProcedures = (() => {
     const kind = options.kind || ({'5-145':'SID','5-150':'IAC','5-152':'IAC'}[id]) || 'SID';
     const s = {slot:Number.isInteger(options.standbySlot) ? options.standbySlot : null, kind,
       view:options.view || (options.kind || ['5-145','5-150','5-152'].includes(id) ? 'catalog' : 'hub'),
-      contextAirport:options.view==='hub' ? options.airport : '', importedAirports:[], airport:'', runway:'', name:'', variant:'', message:'', search:'', cycle:'', busy:false};
+      alternate:!!options.alternate, contextAirport:options.view==='hub' ? options.airport : '', importedAirports:[], airport:'', runway:'', name:'', variant:'', message:'', search:'', cycle:'', busy:false};
     s.airport = options.airport || defaultAirport(plan(s),s.kind);
     s.runway = preferredRunway(s);
     return s;
@@ -105,7 +109,7 @@ window.BrSduProcedures = (() => {
         parent.append(key(s.airport || 'Selecionar aeródromo',chooseAirport,airport?.name || 'Buscar aeródromo','bs-airport'));
       }
       function missedAction(parent) {
-        if(s.slot!=null)return;
+        if(s.slot!=null || s.alternate)return;
         const flight=suite().state(),approach=flight.procedures?.Approach;
         if(flight.mod || !approach?.coded || !approach.missedLegs?.length)return;
         if(approach.missedPrepared) {
@@ -123,7 +127,7 @@ window.BrSduProcedures = (() => {
           const record=loaded?.airport===airport ? loaded : null;
           parent.append(key(labels[kind]+' · '+kind,()=>category(kind,airport),[airport,record?.name,record?.transition].filter(Boolean).join(' · ') || 'Selecionar aeródromo','bs-choice'));
         }
-        if(s.slot==null && p.proc?.Approach && (!s.contextAirport || s.contextAirport===p.proc.Approach.airport)) {
+        if(!s.alternate && s.slot==null && p.proc?.Approach && (!s.contextAirport || s.contextAirport===p.proc.Approach.airport)) {
           const ap=p.proc.Approach,first=suite().lookupWaypoint(ap.fixes[0]);
           if(first && !first.discontinuity)parent.append(key('Ativar aproximação',()=>guard(()=>{suite().control('activateApproach');s.message='Aproximação em MOD.';}),ap.name));
           if(!ap.coded)parent.append(key('Vetores para a final',()=>guard(()=>{suite().control('vectors');s.message='Vetores em MOD.';}),ap.name));
@@ -132,7 +136,7 @@ window.BrSduProcedures = (() => {
         parent.append(key('Cabeceiras',()=>category('RWY',s.contextAirport || p.route[0]),s.contextAirport || [p.route[0],p.route.at(-1)].filter(Boolean).join(' / '),'bs-choice'),key('Fontes de navegação',sources,null,'bs-secondary'));
       }
       function exercise(parent) {
-        if (s.slot!=null || !suite().exerciseRunways(s.airport).length)return;
+        if (s.slot!=null || s.alternate || !suite().exerciseRunways(s.airport).length)return;
         parent.append(key('Procedimentos de exercício',()=>hooks.figure?.('5-154',{routeSeat:false,sub:{trainingProcedures:true,airport:s.airport}}),s.airport,'bs-secondary'));
       }
       function airportPicker(parent) {
@@ -152,12 +156,12 @@ window.BrSduProcedures = (() => {
       }
       function stageRunway(role, ident) {
         guard(()=>{
-          if (s.slot == null) suite().control('airportRunway',{role,id:s.airport,runway:ident});
+          if (!s.alternate && s.slot == null) suite().control('airportRunway',{role,id:s.airport,runway:ident});
           else {
             const p=plan(s), linked=role==='origin' ? [p.proc?.Departure] : [p.proc?.Arrival,p.proc?.Approach];
             if (linked.some(proc=>proc?.runway && proc.runway!==ident)) throw Error('Remova o procedimento da outra cabeceira antes de trocar a pista.');
             p.airportRunways ||= {}; p.airportRunways[role]={airport:s.airport,id:ident};
-            if(!window.NativeSDU.writeStandby(s.slot,p)) throw Error('Não foi possível atualizar o plano standby.');
+            writeRecord(s,p);
           }
           s.message='RWY '+ident+' em '+mode(s)+'.';
         });
@@ -180,9 +184,9 @@ window.BrSduProcedures = (() => {
         const type=types[s.kind];
         const concrete=variant?.runway && /^\d{2}[LRCT]?$/.test(variant.runway) ? variant.runway : s.runway;
         const payload=variant && {...variant,airport:s.airport,type,runway:concrete};
-        if(s.slot != null) {
+        if(s.slot != null || s.alternate) {
           const updated=suite().editCodedStandby(plan(s),type,payload);
-          if(!window.NativeSDU.writeStandby(s.slot,updated)) throw Error('Não foi possível atualizar o plano standby.');
+          writeRecord(s,updated);
         } else if(payload) suite().control('loadCodedProcedure',payload);
         else suite().control('removeProcedure',{type});
         s.message=(variant?variant.name+' carregado':'Procedimento removido')+' em '+mode(s)+'.';
