@@ -20,8 +20,7 @@ globalThis.GuideLanding = (() => {
   const exampleRunways = [{id:'17R',length:11022},{id:'31',length:8270},{id:'35L',length:11022},{id:'35R',length:13500}];
   function rwList(s,airport) {
     if(s.example)return airport==='KCOS'?exampleRunways.map(r=>({...r,width:150,...(r.id==='35R'?{course:353,elevation:s.figure==='5-203'?6103:6045,slope:s.figure==='5-203'?.62:1.19}:{})})):[];
-    const variation=globalThis.FlightSuite?.state?.().magneticVariation;
-    return (globalThis.FlightSuite?.trainingRunways?.(airport)||[]).filter(Boolean).map(r=>({id:r.id,length:feet(r.lengthM),width:feet(r.widthM),elevation:rounded(r.elevationFt),course:r.trueHeading!=null && variation!=null ? Math.round((r.trueHeading-variation+360)%360)||360:null}));
+    return (globalThis.FlightSuite?.trainingRunways?.(airport)||[]).filter(Boolean).map(r=>({id:r.id,physicalOnly:r.physicalOnly,length:feet(r.lengthM),width:feet(r.widthM),elevation:rounded(r.elevationFt),course:r.trueHeading!=null && r.magneticVariation!=null ? Math.round((r.trueHeading-r.magneticVariation+360)%360)||360:null}));
   }
   function source(s) {
     if(s.example)return s.sample;
@@ -37,13 +36,13 @@ globalThis.GuideLanding = (() => {
     const same=airport && saved.airport===airport && saved.id===id;
     const stored=same?saved:plan?.landingRunwayEntries?.[slot+'|'+airport+'|'+id]||{};
     const length=number(stored.length)>0?number(stored.length):db.length??null;
-    return {...db,...stored,airport,id,length,lda:length,course:number(stored.course)??db.course??null,elevation:number(stored.elevation)??db.elevation??null,
+    return {...db,...stored,airport,id,length,lda:db.physicalOnly?null:length,course:number(stored.course)??db.course??null,elevation:number(stored.elevation)??db.elevation??null,
       width:number(stored.width)??db.width??null,slope:number(stored.slope)??db.slope??null,linkedProcedure:proc,
       source:stored.source||'Pilot-Defined',windRef:stored.windRef||'MAG',example:false};
   }
   function data(s) {
     const r={...source(s)}, near=number(r.near)||0,far=number(r.far)||0;
-    r.available=r.length!=null?Math.max(0,r.length-near-far):null;
+    r.available=r.lda!=null?Math.max(0,r.lda-near-far):null;
     r.required=number(r.required);
     r.margin=r.available!=null && r.required!=null?r.available-r.required:null;
     if(r.headwind==null || r.crosswind==null){

@@ -151,7 +151,10 @@ globalThis.FlightDeck = (() => {
     s.accelerationKtPerSec=(s.speed-previousSpeed)/dt;
     const {east,north}=velocity(s);
     const distance=s.groundSpeed*dt/3600;
-    s.position.x+=east*dt/3600;s.position.y-=north*dt/3600;
+    if(f?.nationalRoute&&globalThis.FlightSuite?.moveNational&&distance>0){
+      const next=globalThis.FlightSuite.moveNational(s.position,s.trackTrue,distance);
+      s.position.x=next.x;s.position.y=next.y;
+    }else{s.position.x+=east*dt/3600;s.position.y-=north*dt/3600;}
     s.elapsed+=dt;s.distance+=distance;
   }
   const state=createState();

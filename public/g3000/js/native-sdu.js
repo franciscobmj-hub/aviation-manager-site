@@ -343,8 +343,8 @@ globalThis.NativeSDU = (() => {
   const waypoint = (m,id) => m.flight.points.find(p=>p.id===id);
   function geometry(from,to,variation=0) {
     if(!from||!to) return ['–––','–––'];
-    const dx=to.x-from.x,dy=to.y-from.y,d=Math.hypot(dx,dy);
-    return [d<0.001?'–––':String(Math.round((Math.atan2(dx,-dy)*180/Math.PI-variation+360)%360)%360).padStart(3,'0')+'°',d.toFixed(1)+' NM'];
+    const leg=globalThis.FlightSuite.courseDistance(from,to),d=leg.distance;
+    return [d<0.001?'–––':String(Math.round((leg.bearing-(leg.trueCourse?0:variation)+360)%360)%360).padStart(3,'0')+(leg.trueCourse?'°T':'°'),d.toFixed(1)+' NM'];
   }
   function direct(m) {
     const n=m.flight,s=m.session,w=waypoint(m,n.selected),route=n.mod?.route||n.route;
@@ -363,7 +363,7 @@ globalThis.NativeSDU = (() => {
     const [entry,hint]=figures('5-82',v.hooks),query=entry==='—'?'':(entry||'');
     const layout=globalThis.PrimePages?.state?.setup?.keyboard;
     const rows=layout==='Alphabetical'||layout==='ABC'?['1234567890','ABCDEFGHIJ','KLMNOPQRST','UVWXYZ-']:['1234567890','QWERTYUIOP','ASDFGHJKL','ZXCVBNM-'];
-    const results=m.flight.points.filter(p=>[p.id,p.name||''].some(x=>x.toUpperCase().includes(query))).sort((a,b)=>Number(b.id===query)-Number(a.id===query)||a.id.localeCompare(b.id));
+    const results=m.session.resultList?globalThis.FlightSuite.searchWaypoints(query):[];
     return '<div class="ns-alpha"><div class="ns-entry">'+btn('find-waypoint','Find waypoint','⌕<small>Find</small>','ns-search')+'<div class="ns-query">'+val(query||' ','ns-draft')+cap(hint)+'</div>'+btn('do:entry:erase','Backspace','⌫','ns-erase')+'</div>'+(m.session.resultList?'<div class="ns-results">'+(results.length?results.map(p=>btn('select-result:'+p.id,p.id,esc(p.id)+cap(p.name||p.type),'ns-listkey')).join(''):'<p class="ns-empty">No matching waypoints</p>')+'</div>':'')+'<div class="ns-qwerty">'+rows.map(row=>'<div>'+[...row].map(c=>btn('do:entry:'+c,c)).join('')+'</div>').join('')+'</div><div class="ns-actionrow">'+btn('find-waypoint',m.session.resultList?'Keyboard':'Find Waypoint')+btn('enter-waypoint','Enter',val('↵ Enter'),'ns-enter')+'</div></div>';
   }
   function flightPlan(m) {
@@ -411,7 +411,7 @@ globalThis.NativeSDU = (() => {
   function copyToStandby(index){
     if(!Number.isInteger(index)||index<0||index>=stored.slots.length)return false;
     const f=globalThis.FlightSuite.state();
-    stored.slots[index]={route:[...f.route],holds:structuredClone(f.hold||{}),airways:structuredClone(f.airways||[]),flyOver:{...f.flyOver},headings:{...f.headings},constraints:{...f.constraints},legRestrictions:structuredClone(f.legRestrictions||{}),proc:structuredClone(f.procedures||{}),waypoints:f.route.map(id=>f.points.find(w=>w.id===id)).filter(Boolean).map(w=>({...w}))};
+    stored.slots[index]={route:[...f.route],airportRunways:structuredClone(f.airportRunways||{}),holds:structuredClone(f.hold||{}),airways:structuredClone(f.airways||[]),flyOver:{...f.flyOver},headings:{...f.headings},constraints:{...f.constraints},legRestrictions:structuredClone(f.legRestrictions||{}),proc:structuredClone(f.procedures||{}),waypoints:f.route.map(id=>f.points.find(w=>w.id===id)).filter(Boolean).map(w=>({...w}))};
     saveStore();globalThis.dispatchEvent(new CustomEvent('standby-plan-change'));return true;
   }
   function saveStore() {try{localStorage.setItem(storageKey,JSON.stringify(stored));}catch{}}

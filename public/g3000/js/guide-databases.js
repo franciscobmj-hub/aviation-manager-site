@@ -73,11 +73,14 @@ globalThis.GuideDatabases = (() => {
         const unitPicker='<div class="gdb-unit">'+button('prev-unit','Previous unit','◀')+
           button('units','Select unit','<small>Unit</small><strong>'+units[memory.unit]+'</strong>')+button('next-unit','Next unit','▶')+'</div>';
         const keys='<header>'+back()+headingKey+(local.view===0?button('menu','Database Menu',glyph('Menu'),'gdb-menu'):'<i></i>')+'</header>';
-        const top=local.view===0?'<div class="gdb-warn">'+(printed?'Databases Out of Date':'Databases Missing')+'</div>':unitPicker;
+        const top=local.view===0?'<div class="gdb-warn">'+(printed?'Databases Out of Date':(globalThis.BrNav?.data.airports.length?'Additional Databases Missing':'Databases Missing'))+'</div>':unitPicker;
         const head='<div class="gdb-labels"><span>Database</span><span>Active Cycle<br>Effective Dates</span><span>Standby Cycle<br>Effective Dates</span></div>';
         const visible=printed?illustrated.map(row=>row[0]):products;
         const fields=visible.map(name=>{
           const i=products.indexOf(name),sample=printed&&illustrated.find(row=>row[0]===name);
+          if (!printed && name==='Navigation' && globalThis.BrNav?.data.airports.length) {
+            return '<div class="gdb-row"><span>Navigation</span>'+button('brazil','Base Brasil','<strong>Brasil</strong><small>Pistas e cartas IFR</small>','gdb-cycle')+'<span>None</span></div>';
+          }
           const cell=sample?'<strong>'+sample[2]+'</strong><small>'+sample[3]+'</small><small class="'+(sample[1]===2?'gdb-amber':'')+'">'+sample[4]+' · '+sample[5]+'</small>':'Missing';
           return '<div class="gdb-row"><span>'+name+'</span>'+button('row-'+i,'Active '+name,cell,sample?'gdb-cycle':'gdb-missing')+'<span>None</span></div>';
         }).join('');
@@ -88,6 +91,7 @@ globalThis.GuideDatabases = (() => {
       function click(e) {
         const control=e.target.closest('[data-db]');if(!control)return;
         const key=control.dataset.db;e.stopPropagation();
+        if(key==='brazil'){globalThis.BrNav.open();return;}
         if(key==='back'){
           if(local.menu)local.menu='';
           else if(local.detail)local.detail=null;

@@ -5,7 +5,7 @@
     ["Displays e ajustes",[
       ["Window Manager","Divisão e conteúdo das três telas","Window Manager"],["PFD Settings","BARO, fontes, mínimos e bugs","Barometric"],["Initialization","Origem, destino e dados iniciais","Initializing the system"],["System Setup","Unidades, brilho e perfis","Crew Profiles"],["Timers & Events","Cronômetro e marcações","Timer"]]],
     ["Navegação e desempenho",[
-      ["Map","Mapa e posição do cenário","map"],["Mapa da figura 4-2","Exemplo interativo de Olathe no MFD","MFW"],["Flight Plan","Plano ativo e MOD, catálogo e espera","flight plan"],["Direct-To","Direto a partir da posição atual","Direct-To"],["Procedures","Saída, chegada e aproximação fictícias","approach"],["Waypoint Info","Informações e pontos mais próximos","Nearest"],["PERF","Pesos, combustível e planejamento","weight"],["Trip Statistics","Etapas, tempos e distâncias registradas","Trip Statistics"]]],
+      ["Map","Mapa e posição do cenário","map"],["Mapa da figura 4-2","Exemplo interativo de Olathe no MFD","MFW"],["Flight Plan","Plano ativo e MOD, catálogo e espera","flight plan"],["Direct-To","Direto a partir da posição atual","Direct-To"],["Procedures","Cartas brasileiras e procedimentos do cenário","approach"],["Waypoint Info","Informações e pontos mais próximos","Nearest"],["PERF","Pesos, combustível e planejamento","weight"],["Trip Statistics","Etapas, tempos e distâncias registradas","Trip Statistics"]]],
     ["Comunicações e vigilância",[
       ["Radios","COM e NAV ativo/standby","tuning"],["ADF & DME","Sintonia do ADF e seleção de DME HOLD","ADF/DME Tuning"],["NAV Receivers","Sinais de VOR, localizador e glide slope do cenário","NAV Frequency Tuning"],["Audio","Microfone, monitor e volume","Audio"],["Transponder","Código, modo e IDENT","Transponder"],["Datalink","CPDLC e ACARS simulados","CPDLC"],["Connectivity","Conexões e bases de dados","Bluetooth"]]],
     ["Motor, automação e ambiente",[
@@ -85,10 +85,11 @@
     requestAnimationFrame(refresh);
   }
   function tab(name,query){
-    if(!["cockpit","apps","guide"].includes(name))name="cockpit";
+    if(!["cockpit","brasil","apps","guide"].includes(name))name="cockpit";
     close();
-    for(const key of ["cockpit","apps","guide"]){$(key+"-view").hidden=key!==name;
+    for(const key of ["cockpit","brasil","apps","guide"]){$(key+"-view").hidden=key!==name;
       const btn=document.querySelector('[data-tab="'+key+'"]');if(key===name)btn.setAttribute("aria-current","page");else btn.removeAttribute("aria-current")}
+    if(name==="brasil")window.BrPanel.show();
     if(name==="guide"&&(!manualMounted||query!==undefined)){ManualApp.mount($("manual"),query);manualMounted=true}
     if(name==="cockpit")requestAnimationFrame(refresh);
     if(location.hash!=="#"+name){try{history.replaceState(null,"","#"+name)}catch{}}

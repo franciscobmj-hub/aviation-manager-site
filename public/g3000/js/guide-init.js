@@ -36,7 +36,8 @@ globalThis.GuideInit=(()=>{
       draw();
       for(const peer of saved?.peers||[])if(peer!==receive)peer();
     }
-    const go=name=>{dialog=name;editor=null;notice='';updated();};
+    let airportQuery='';
+    const go=name=>{dialog=name;editor=null;notice='';airportQuery='';updated();};
     function previous(){
       if(dialog==='input'){go(editorParent);return;}
       const parent={cloud:'import',usb:'import',reset:figures[id]==='reset'?'':'menu'};
@@ -52,7 +53,7 @@ globalThis.GuideInit=(()=>{
         'Emergency Return':!!rw.id&&!!rw.airport&&Number(ret.required)>0};
     };
     const finished=()=>Object.values(taskStatus()).every(Boolean);
-    const stateChange=()=>{if(!frame&&!closed)frame=requestAnimationFrame(()=>{frame=0;if(!root.isConnected){dispose();return;}if(!editor)draw();});};
+    const stateChange=()=>{if(!frame&&!closed)frame=requestAnimationFrame(()=>{frame=0;if(!root.isConnected){dispose();return;}if(!editor&&!(dialog==='airport'&&root.contains(document.activeElement)&&document.activeElement?.type==='search'))draw();});};
     function error(fn){try{fn();notice='';}catch(e){notice=e.message;}updated();}
     function change(fn){const next=dialog==='input'?editorParent:'';fn(model.edit());model.save();go(next);}
     function editNumber(label,group,key,unit,max=45000,min=0){
@@ -90,7 +91,7 @@ globalThis.GuideInit=(()=>{
       const r=add(pane,'div','gi-grid');
       button(r,'Runway',()=>go('runways'),source.id||dash,{star:!source.id,disabled:returning&&rw.sync});
       if(!returning)button(r,'INT Takeoff',null,source.intersection||'NONE',{disabled:true});
-      const avail=defined(source.length)&&source.length>0?source.length-Number(rw.far||0)-Number(rw.near||0):null;
+      const avail=!source.physicalOnly&&defined(source.length)&&source.length>0?source.length-Number(rw.far||0)-Number(rw.near||0):null;
       button(pane,returning?'Landing Distance Available':'Declared Distance',()=>go('declared'),units(avail,'FT'),{star:avail===null});
       button(pane,'Required Distance',()=>editNumber('Required Distance',key,'required','FT',25000),units(rw.required,'FT'),{star:!Number(rw.required)});
       const metrics=add(pane,'div','gi-grid');
@@ -140,7 +141,20 @@ globalThis.GuideInit=(()=>{
         const bar=add(panel,'header','gi-header');button(bar,'↶',previous).setAttribute('aria-label','Back');add(bar,'span','',labels[dialog]);
         if(dialog==='menu')button(panel,'Reset Initialization',()=>go('reset'));
         else if(dialog==='airport'){
-          for(const apt of airportList())button(panel,apt.id,()=>change(p=>{p.setup[source]=apt.id;}),apt.name);
+          const field=add(panel,'input','gi-number');field.type='search';field.autocomplete='off';field.value=airportQuery;
+          field.placeholder='ICAO, nome ou cidade';field.setAttribute('aria-label','Buscar aeródromo no Brasil');
+          const results=add(panel,'div','');
+          const list=()=>{
+            results.replaceChildren();
+            const matches=globalThis.FlightSuite.searchWaypoints(airportQuery).filter(apt=>apt.type==='Airport'&&!apt.legacy);
+            for(const apt of matches)button(results,apt.id,()=>{
+              globalThis.FlightSuite.lookupAirport(apt.id);
+              change(p=>{p.setup[source]=apt.id;});
+            },apt.name);
+            if(!matches.length)add(results,'p','','Nenhum aeródromo encontrado.');
+          };
+          field.oninput=()=>{airportQuery=field.value;list();};list();
+          globalThis.BrNav?.ready?.then(()=>{if(results.isConnected)list();}).catch(()=>{});
         }else if(dialog==='import'){
           button(panel,'Import from Cloud',()=>go('cloud'));button(panel,'Import from USB',()=>go('usb'));
         }else if(dialog==='cloud'){
@@ -149,7 +163,7 @@ globalThis.GuideInit=(()=>{
           const key=tab==='Takeoff'?'takeoff':'ret',rw=p[key],apt=rw.airport||p.setup.origin;
           button(panel,'NONE',()=>change(p=>{Object.assign(p[key],{id:'',length:'',near:0,far:0});}));
           for(const r of globalThis.FlightSuite?.trainingRunways?.(apt)||[]){
-            button(panel,r.id,()=>change(p=>{Object.assign(p[key],{airport:apt,id:r.id,length:Math.round(r.lengthM/0.3048),elevation:r.elevationFt,near:0,far:0});}),units(Math.round(r.lengthM/0.3048),'FT'));
+            button(panel,r.id,()=>change(p=>{Object.assign(p[key],{airport:apt,id:r.id,physicalOnly:r.physicalOnly,length:Number.isFinite(r.lengthM)?Math.round(r.lengthM/0.3048):'',elevation:r.elevationFt??'',near:0,far:0});}),units(Number.isFinite(r.lengthM)?Math.round(r.lengthM/0.3048):null,'FT'));
           }
         }else if(dialog==='declared'){
           const k=tab==='Takeoff'?'takeoff':'ret';
