@@ -20,12 +20,24 @@
   }
   function loadAirway({airway,entry,exit}){
     const path=trainingAirways[airway],base=plan();
-    if(!path||!path.includes(entry)||!path.includes(exit)||entry===exit)throw Error('Selecione uma entrada e uma saída distintas na aerovia.');
     const start=base.route.indexOf(entry);
     if(start<0||start===base.route.length-1)throw Error('A entrada precisa estar no plano antes do destino.');
-    const a=path.indexOf(entry),b=path.indexOf(exit);
-    const legs=path.slice(Math.min(a,b),Math.max(a,b)+1);
-    if(a>b)legs.reverse();
+    let legs,cycle;
+    if(path){
+      const a=path.indexOf(entry),b=path.indexOf(exit);
+      if(a<0||b<0||a===b)throw Error('Selecione uma entrada e uma saída distintas na aerovia.');
+      legs=path.slice(Math.min(a,b),Math.max(a,b)+1);
+      if(a>b)legs.reverse();
+    }else{
+      const fixes=globalThis.BrAirways.segment(airway,entry,exit);
+      for(const fix of fixes){
+        const p=point(fix.id);
+        if(!p||Math.abs(p.lat-fix.lat)>.0001||Math.abs(p.lon-fix.lon)>.0001)
+          throw Error('Coordenadas divergentes ou identificação ambígua: '+fix.id);
+      }
+      legs=fixes.map(fix=>fix.id);
+      cycle=globalThis.BrAirways.cycle();
+    }
     if((base.airways||[]).some(segment=>segment.name===airway&&segment.entry===entry&&segment.exit===exit))throw Error('Esse segmento já está carregado.');
     if(base.parallelOffset)throw Error('Cancele o Parallel Offset antes de modificar este segmento.');
     const next=base.route.indexOf(exit);
@@ -36,7 +48,7 @@
     if(inserted.some(id=>base.route.includes(id)))throw Error('O segmento duplicaria um waypoint no plano.');
     const draft=begin();
     draft.route.splice(start+1,original.length,...legs.slice(1));
-    draft.airways=[...(draft.airways||[]),{name:airway,entry,exit,legs,inserted}];
+    draft.airways=[...(draft.airways||[]),{name:airway,entry,exit,legs,inserted,...(cycle?{cycle}:{})}];
     selected=exit;setStatus(airway+' em MOD.');
   }
   function removeAirway({airway,entry,exit}){
@@ -62,17 +74,25 @@
   function coordinatesAvailable(lat,lon){
     return Number.isFinite(lat)&&Math.abs(lat)<=90&&Number.isFinite(lon)&&Math.abs(lon)<=180;
   }
+  const navigable=w=>!!w&&!w.discontinuity&&Number.isFinite(w.x)&&Number.isFinite(w.y);
   function airportPoint(airport){
     if(!airport||!coordinatesAvailable(airport.lat,airport.lon))return null;
     return {id:airport.id,name:airport.name,type:'Airport',national:true,city:airport.city||'',
       elevationFt:Number.isFinite(airport.elev_ft)?airport.elev_ft:null,...local(airport.lat,airport.lon)};
+  }
+  function databasePoint(id){
+    const fix=globalThis.BrNav?.fix?.(id);
+    if(!fix||!coordinatesAvailable(fix.lat,fix.lon))return null;
+    return {id:fix.id,name:[fix.name||fix.id,fix.type||'',fix.source||''].filter(Boolean).join(' · '),type:'Navigation fix',national:true,navFix:true,region:fix.region||'',cycle:fix.cycle||'',...local(fix.lat,fix.lon)};
   }
   function point(id){
     if(!id)return null;
     const existing=points.find(w=>w.id===id);
     if(existing)return existing;
     const record=globalThis.BrNav?.airport(id);
-    if(!record)return null;
+    if(!record){
+      const fix=databasePoint(id);if(fix)points.push(fix);return fix;
+    }
     if(record.id!==id){
       const registered=points.find(w=>w.id===record.id);
       if(registered)return registered;
@@ -95,12 +115,16 @@
   let searchCache=null;
   function searchWaypoints(query='',limit=30){
     const q=query.trim().toUpperCase(),service=globalThis.BrNav;
-    const localResults=visiblePoints().filter(w=>!q||w.id.includes(q)||(w.name||'').toUpperCase().includes(q));
+    const localResults=visiblePoints().filter(w=>!w.discontinuity&&(!q||w.id.includes(q)||(w.offsetLabel||'').toUpperCase().includes(q)||(w.name||'').toUpperCase().includes(q)));
     const items=new Map(localResults.map(w=>[w.id,w]));
     if(service){
       if(searchCache?.service!==service||searchCache.q!==q||searchCache.limit!==limit)
         searchCache={service,q,limit,results:service.search(q,limit).map(airportPoint).filter(Boolean)};
       for(const w of searchCache.results)if(!items.has(w.id))items.set(w.id,w);
+      if(q)for(const match of service.searchFixes?.(q,limit)||[]){
+        if(items.has(match.id))continue;
+        const fix=databasePoint(match.id);if(fix)items.set(fix.id,fix);
+      }
     }
     const exact=items.has(q)?q:service?.airport(q)?.id;
     return [...items.values()].sort((a,b)=>Number(b.id===exact)-Number(a.id===exact)).slice(0,limit);
@@ -145,12 +169,14 @@
     if(start<0||!ref||!(Number.isInteger(signed)&&n>=1&&n<=999))throw Error('Informe uma distância inteira de 1 a 999 NM e selecione Before ou After.');
     let last=ref;
     for(let i=start+dir;i>=0&&i<p.route.length;i+=dir){
-      const next=point(p.route[i]),dx=next.x-last.x,dy=next.y-last.y,len=dx*dx+dy*dy;
+      const next=point(p.route[i]);if(!navigable(last)||!navigable(next))break;
+      const dx=next.x-last.x,dy=next.y-last.y,len=dx*dx+dy*dy;
       if(!len)continue;
       const ox=last.x-ref.x,oy=last.y-ref.y,b=2*(ox*dx+oy*dy),c=ox*ox+oy*oy-n*n,delta=b*b-4*len*c;
       const intersections=delta<0?[]:[(-b-Math.sqrt(delta))/(2*len),(-b+Math.sqrt(delta))/(2*len)].filter(t=>t>1e-8&&t<=1+1e-8).sort((a,b)=>a-b);
       if(intersections.length){
         const t=intersections[0],insert=dir>0?i:i+1,ap=p.proc.Approach;
+        protectCodedSegment(p,insert);
         if(ap&&p.route[insert-1]===ap.fixes.at(-1)&&p.route[insert]===ap.airport)throw Error('Offset não permitido entre FAF e MAP.');
         if(Math.abs(t-1)<1e-7)throw Error('A distância coincide com um waypoint já existente.');
         const name=id+(dir<0?'−':'+')+n;
@@ -187,7 +213,7 @@
     if(lo<0||hi<=lo)throw Error('End Offset Before deve seguir Start At no plano.');
     const ids=route.slice(lo,hi+1),base=ids.map(point);
     if(present)base[0]=position;
-    if(base.some(w=>!w)||ids.some(id=>original.holds[id]))throw Error('Selecione uma sequência contínua sem espera.');
+    if(base.some(w=>!navigable(w)||w.coded)||ids.some(id=>original.holds[id]))throw Error('Selecione uma sequência contínua sem espera.');
     const delta=value.side==='Right'?nm:-nm,dirs=[];
     for(let i=1;i<base.length;i++){
       const dx=base[i].x-base[i-1].x,dy=base[i].y-base[i-1].y,length=Math.hypot(dx,dy);
@@ -225,10 +251,10 @@
   }
   function purgeOffsetPoints(){
     const inPlans=new Set([active,mod,...undo].filter(Boolean).flatMap(p=>[...p.route,...(p.parallelOffset?.anchors||[]),p.direct,p.leg]));
-    for(let i=points.length-1;i>=0;i--)if((points[i].offsetRef||points[i].parallelRef||points[i].abeamOf||points[i].headingLeg||points[i].graphicalTemporary)&&!inPlans.has(points[i].id))points.splice(i,1);
+    for(let i=points.length-1;i>=0;i--)if((points[i].offsetRef||points[i].parallelRef||points[i].abeamOf||points[i].headingLeg||points[i].graphicalTemporary||points[i].coded)&&!inPlans.has(points[i].id))points.splice(i,1);
     if(!point(selected))selected=(plan().leg||plan().route[0]);
   }
-  function execute(){if(!mod)return;graphicalEdit=null;const base=undo[0];if(!mod.navEdited&&base&&(base.leg!==active.leg||base.direct!==active.direct)){mod.leg=active.leg;mod.direct=active.direct;mod.finished=active.finished;mod.directStop=active.directStop;}if(mod.navEdited)clearNavigation();else if(navigation.holding&&!mod.holds[navigation.holding.fix])navigation.holding.exitPending=true;delete mod.navEdited;sanitize(mod);active=mod;mod=null;undo=[];setStatus("Modificação executada.")}
+  function execute(){if(!mod)return;graphicalEdit=null;const base=undo[0];if(!mod.navEdited&&base&&(base.leg!==active.leg||base.direct!==active.direct)){mod.leg=active.leg;mod.direct=active.direct;mod.finished=active.finished;mod.directStop=active.directStop;}if(mod.navEdited)clearNavigation();else if(navigation.holding&&!mod.holds[navigation.holding.fix])navigation.holding.exitPending=true;delete mod.navEdited;sanitize(mod);if(!mod.direct&&point(mod.leg)?.discontinuity)mod.finished='DISCON';active=mod;mod=null;undo=[];setStatus("Modificação executada.")}
   function abeamCrossings(id,course){
     const p=plan(),end=point(id),endIndex=p.route.indexOf(id);
     const startIndex=Math.max(1,p.route.indexOf(p.direct||p.leg));
@@ -245,9 +271,13 @@
     });
   }
   function stageDirect(id,anchor='DISCON',course=null,withAbeam=false){
-    if(!point(id))return;
+    if(!navigable(point(id)))throw Error('Selecione um fixo com posição para o Direct-To.');
     if(course!==null&&(!Number.isInteger(course)||course<0||course>=360))throw Error('Selecione um curso magnético entre 000 e 359°.');
     if(withAbeam&&plan().parallelOffset)throw Error('Cancele o Parallel Offset antes de adicionar cruzamentos abeam.');
+    const old=plan();
+    if(anchor!=='DISCON'&&anchor!=='DEST'&&!old.route.includes(id))protectCodedSegment(old,old.route.indexOf(anchor));
+    if(withAbeam&&old.route.slice(Math.max(0,old.route.indexOf(old.leg)),old.route.indexOf(id)+1).some(w=>point(w)?.coded))
+      throw Error('Selecione um trecho enroute para cruzamentos abeam.');
     const crosses=withAbeam?abeamCrossings(id,course):[];
     if(withAbeam&&!crosses.length)throw Error('A trajetória selecionada não cruza waypoints intermediários.');
     const p=begin();cancelParallel(p);
@@ -281,7 +311,7 @@
     if(i<1||!next)throw Error('Selecione uma perna intermediária do plano.');
     const current=point(id),following=point(next);
     const afterType=current?.legType,beforeType=following?.legType;
-    if(p.holds[id]||p.holds[next]||current.headingLeg||following.headingLeg||['CI','PI','RF','FI','VM'].includes(afterType)||['AF','RF','PI','VM'].includes(beforeType))throw Error('O plano não admite uma Heading Leg nessa posição.');
+    if(current.coded||following.coded||p.holds[id]||p.holds[next]||current.headingLeg||following.headingLeg||['CI','PI','RF','FI','VM'].includes(afterType)||['AF','RF','PI','VM'].includes(beforeType))throw Error('O plano não admite uma Heading Leg nessa posição.');
     const permittedProcedure=id===p.proc.Departure?.fixes[0]||
       (p.vectors&&id===p.proc.Approach?.fixes[0])||
       (id===p.proc.Arrival?.fixes.at(-1)&&next===p.route.at(-1));
@@ -296,19 +326,28 @@
     selected=ident;setStatus('MANSEQ em MOD.');
   }
   function activateLeg(id){
+    if(!navigable(point(id)))throw Error('Retome o plano em um fixo com posição após a descontinuidade.');
     const p=begin();p.leg=id;p.direct=null;p.navEdited=true;p.finished=false;p.vectors=false;p.directStop=false;
+    if(point(id)?.missed)p.approachMode='MISSED';
     setStatus("Perna selecionada em MOD.");
   }
   function removePoint(id){
     if(!plan().route.includes(id)||id===plan().route[0]||id===plan().route.at(-1)){setStatus("Selecione um ponto intermediário.");return}
+    if(point(id)?.coded)throw Error('Remova o procedimento pelo menu PROC para editar estas pernas.');
     const p=begin();if(p.parallelOffset?.anchors.includes(id)||p.parallelOffset?.ids.includes(id))cancelParallel(p);p.route=p.route.filter(w=>w!==id);if(p.direct===id)p.direct=null;
     for(const [key,proc] of Object.entries(p.proc))if(proc.fixes.includes(id))delete p.proc[key];
     sanitize(p);selected=p.leg;setStatus("Remoção em MOD.")
+  }
+  function protectCodedSegment(p,index){
+    const left=p.route[index-1],right=p.route[index];
+    if(approachEndsAt(p,left,right)||Object.values(p.proc).some(proc=>proc.coded&&proc.fixes.includes(left)&&proc.fixes.includes(right)))
+      throw Error('Edite a transição pelo menu PROC para manter a sequência publicada.');
   }
   function insertPoint(id,side){
     if(plan().route.includes(id)){setStatus("Este ponto já integra o plano.");return}
     const i=plan().route.indexOf(selected); if(i<0){setStatus("Escolha um ponto de referência no plano.");return}
     if((side==="before"&&i===0)||(side==="after"&&i===plan().route.length-1)){setStatus("Insira o ponto entre a origem e o destino.");return}
+    protectCodedSegment(plan(),i+(side==='after'?1:0));
     const p=begin();p.route.splice(i+(side==="after"?1:0),0,id); selected=id;setStatus("Ponto inserido em MOD.");
   }
   const kinds=['Departure','Arrival','Approach'];
@@ -354,7 +393,7 @@
           {...local(-(16+38/60+15.46/3600),-(49+12/60+39.52/3600)),trueHeading:300.23,elevationFt:2453}]
   };
   function clearNavigation(){navigation.from={...position};navigation.suspended=false;navigation.passed=false;navigation.obsMag=null;navigation.holding=null;}
-  function threshold(proc){const value=thresholdData[proc?.airport]?.[proc.run||0];return value?{...value,airport:proc.airport,id:proc.runway,lengthM:proc.airport==='SBGO'?2286:3200,widthM:45}:null;}
+  function threshold(proc){if(!proc||proc.coded)return null;const value=thresholdData[proc.airport]?.[proc.run||0];return value?{...value,airport:proc.airport,id:proc.runway,lengthM:proc.airport==='SBGO'?2286:3200,widthM:45}:null;}
   const chartCategory={Departure:'SID',Arrival:'STAR',Approach:'IAC'};
   const cachedRunways=new Map();
   function airportRunways(airport){
@@ -397,16 +436,20 @@
     if(endpoint!==airport)throw Error('A cabeceira precisa pertencer ao aeroporto de '+(role==='origin'?'origem.':'destino.'));
     if(!airportRunways(airport).some(r=>r.id===id))throw Error('Cabeceira indisponível neste aeródromo.');
     const linked=role==='origin'?[current.proc.Departure]:[current.proc.Arrival,current.proc.Approach];
-    if(linked.some(proc=>proc&&proc.airport===airport&&proc.runway!==id))throw Error('Remova o procedimento da outra cabeceira antes de trocar a pista.');
+    if(linked.some(proc=>proc&&proc.airport===airport&&proc.runway&&proc.runway!==id))throw Error('Remova o procedimento da outra cabeceira antes de trocar a pista.');
     const next=begin();
     next.airportRunways={...next.airportRunways,[role]:{airport,id}};
     setStatus('RWY '+id+' em MOD.');
+  }
+  function approachEndsAt(p,from,to){
+    const ap=p.proc.Approach;
+    return !!ap?.coded&&from===ap.fixes.at(-1)&&to===ap.airport;
   }
   function referenceTarget(){
     if(active.finished||(!active.direct&&Object.hasOwn(active.headings||{},active.leg)))return null;
     const id=active.direct||active.leg,proc=active.proc.Approach,thr=threshold(proc);
     if(!active.direct&&id===proc?.airport&&active.approachMode&&thr)return {...thr,id};
-    return point(id)||null;
+    const fix=point(id);return navigable(fix)?fix:null;
   }
   function holdPattern(id,settings){
     const fix=point(id),course=(settings.course-21)*rad,sign=settings.turn==='Left'?-1:1;
@@ -440,8 +483,11 @@
   }
   function navigationGuidance(){
     const t=target(),proc=active.proc.Approach,thr=threshold(proc),idx=active.route.lastIndexOf(active.direct||active.leg);
-    const nextId=idx>=0?active.route[idx+1]:null;const following=nextId&&proc?.airport===nextId&&thr?thr:point(nextId);
-    const source=!active.direct&&idx>0?point(active.route[idx-1]):navigation.from;
+    const nextId=idx>=0?active.route[idx+1]:null;
+    const next=nextId&&proc?.airport===nextId&&thr?thr:point(nextId);
+    const following=navigable(next)&&!approachEndsAt(active,t?.id,nextId)?next:null;
+    const previous=!active.direct&&idx>0?point(active.route[idx-1]):null;
+    const source=navigable(previous)?previous:navigation.from;
     const obs=navigation.obsMag!==null,holding=!!navigation.holding;
     const manualHeading=!active.direct?active.headings?.[active.leg]:null;
     const desired=obs?(navigation.obsMag-21+360)%360:Number.isInteger(manualHeading)?(manualHeading-21+360)%360:active.direct&&Number.isInteger(active.directCourse)?(active.directCourse-21+360)%360:t?bearing(!holding&&source&&dist(source,t)>.01?source:position,t):null;
@@ -463,7 +509,10 @@
     }
     if(t&&!holding&&!navigation.suspended){let distance=0,last=position;
       const pending=[t,...(idx>=0&&!active.directStop?active.route.slice(idx+1).map(point):[])];
-      for(const q of pending){distance+=courseDistance(last,q).distance;const alt=active.constraints[q.id];if(Number.isFinite(alt)){
+      for(const q of pending){
+        if(!navigable(q)||approachEndsAt(active,last.id,q.id))break;
+        distance+=courseDistance(last,q).distance;const alt=active.constraints[q.id];
+        if(Number.isFinite(alt)&&(!q.coded||active.legRestrictions?.[q.id]?.altType==='At')){
         const angle=Math.abs(active.legRestrictions?.[q.id]?.fpa??3);
         guidance.vnav={fix:q.id,altitudeFt:alt,distanceNm:distance,angleDeg:angle,targetAltitudeFt:alt+distance*6076.12*Math.tan(angle*rad)};break;}last=q;}
     }
@@ -499,6 +548,122 @@
     }
     p.route=p.route.filter(id=>!old.fixes.includes(id));delete p.proc[type];
   }
+  function codedAltitude(value){
+    const raw=String(value??'').trim().toUpperCase();
+    const feet=/^FL\d{2,3}$/.test(raw)?Number(raw.slice(2))*100:/^\d{1,5}$/.test(raw)?Number(raw):null;
+    return Number.isInteger(feet)&&feet>=0&&feet<=30000?feet:null;
+  }
+  function applyCodedLimits(p,id,leg){
+    const upper=codedAltitude(leg.alt1),other=codedAltitude(leg.alt2),desc=String(leg.altDesc||'').trim();
+    const types={'':'At','@':'At','+':'At or Above','-':'At or Below','B':'Between'};
+    const rest={};
+    if(upper!==null&&Object.hasOwn(types,desc)&&(desc!=='B'||other!==null&&other!==upper)){
+      rest.altType=types[desc];p.constraints[id]=desc==='B'?Math.max(upper,other):upper;
+      if(desc==='B')rest.lower=Math.min(upper,other);
+    }
+    const speed=Number(leg.speedLimit),speedType=String(leg.speedDesc||'').trim();
+    if(Number.isInteger(speed)&&speed>0&&speed<=999&&['','@','+','-'].includes(speedType)){
+      rest.speed=speed;rest.speedType=types[speedType];
+    }
+    if(Object.keys(rest).length){p.legRestrictions||={};p.legRestrictions[id]=rest;}
+  }
+  // IDs identify occurrences, including repeated fixes within one procedure. The label remains the published ident.
+  function codedId(key){
+    let hash=2166136261;
+    for(let i=0;i<key.length;i++)hash=Math.imul(hash^key.charCodeAt(i),16777619);
+    return 'CP'+(hash>>>0).toString(36).toUpperCase();
+  }
+  function buildCoded(p,type,value,available,prepareMissed=false){
+    if(!kinds.includes(type)||!value||!Array.isArray(value.legs)||!value.legs.length||value.legs.length>1000)
+      throw Error('Selecione um procedimento com pernas codificadas.');
+    const airport=String(value.airport||'').trim().toUpperCase(),role=type==='Departure'?'origin':'destination';
+    if(p.route.length<2||airport!==(role==='origin'?p.route[0]:p.route.at(-1)))throw Error('O procedimento precisa pertencer ao aeroporto selecionado no plano.');
+    const name=String(value.name||'').trim(),runway=String(value.runway||'').trim().toUpperCase().replace(/^RWY?\s*/,''),transition=String(value.transition||'').trim();
+    if(!name||runway&&!/^(?:0[1-9]|[12]\d|3[0-6])[LRCT]?$/.test(runway))throw Error('Identificação do procedimento ou cabeceira inválida.');
+    const paired=type==='Arrival'?p.proc.Approach:type==='Approach'?p.proc.Arrival:null;
+    if(runway&&paired?.runway&&paired.runway!==runway)throw Error('O procedimento de chegada e a aproximação precisam usar cabeceiras compatíveis.');
+    const records=structuredClone(value.legs);
+    if(!records.every(l=>isRecord(l)&&typeof l.path==='string'))throw Error('Perna de procedimento inválida.');
+    const firstMissed=records.findIndex(leg=>leg.missed===true);
+    const missedLegs=firstMissed<0?[]:records.slice(firstMissed);
+    const legs=firstMissed<0?records:records.slice(0,firstMissed);
+    if(prepareMissed && legs.length && missedLegs.length){
+      // Arming a missed approach does not advance beyond the MAP. The pilot selects the next leg.
+      legs.push({seq:null,path:'SUSP',fix:'',lat:null,lon:null,missed:true,discontinuity:true},...missedLegs);
+    }
+    if(!legs.length)throw Error('O procedimento contém apenas pernas de aproximação perdida.');
+    const fixes=[],waypoints=[],registry=new Map(available.map(w=>[w.id,w]));
+    const stem=JSON.stringify([airport,type,name,runway,transition,value.cycle||'',value.source||'']);
+    for(const [index,leg] of legs.entries()){
+      const fix=String(leg.fix||'').trim(),path=leg.path.trim().toUpperCase();
+      const geoAvailable=coordinatesAvailable(leg.lat,leg.lon);
+      const discontinuity=!!(leg.discontinuity||!fix||!geoAvailable||!['IF','TF','DF'].includes(path));
+      const key=JSON.stringify([stem,index,leg]),label=fix||path||'MANSEQ';
+      let id=codedId(key),suffix=0;
+      while(registry.has(id)&&registry.get(id).codedKey!==key)id=codedId(key+'#'+(++suffix));
+      const role=String(leg.role||'').trim();
+      const detail=[leg.missed?'Aproximação perdida':type,path,role&&role!=='OTHER'?role:'',leg.flyOver===true?'Fly Over':''].filter(Boolean).join(' · ');
+      const name=discontinuity?'Descontinuidade · '+(path||'MANSEQ')+(fix?' · '+fix:''):detail;
+      const w={id,missed:leg.missed===true,coded:true,codedKey:key,procedure:true,national:true,ident:fix,legType:path,flyOver:leg.flyOver===true,offsetLabel:discontinuity?'DISCON · '+label:label,name,
+        discontinuity,type:discontinuity?'Discontinuity':'Procedure fix',...(discontinuity?{}:local(leg.lat,leg.lon))};
+      fixes.push(id);waypoints.push(w);registry.set(id,w);
+    }
+    return {proc:{coded:true,airport,name,runway,transition,fixes,legs,missedLegs,source:String(value.source||''),
+      cycle:String(value.cycle||''),effectiveDate:value.effectiveDate||null},waypoints};
+  }
+  function replaceCoded(p,type,prepared){
+    const old=p.proc[type],oldActive=old?.fixes.includes(p.direct||p.leg);
+    removeGroup(p,type);
+    if(old)for(const id of old.fixes){
+      delete p.constraints[id];delete p.legRestrictions?.[id];delete p.holds[id];delete p.flyOver?.[id];
+    }
+    if(type==='Approach'){p.approachMode=null;p.vectors=false;}
+    if(!prepared)return;
+    const {proc}=prepared,role=type==='Departure'?'origin':'destination';
+    const after=type==='Departure'?1:type==='Arrival'&&p.proc.Approach?p.route.indexOf(p.proc.Approach.fixes[0]):p.route.length-1;
+    const oldTarget=p.route[after];
+    p.route.splice(after,0,...proc.fixes);p.proc[type]=proc;
+    if(proc.runway)p.airportRunways={...p.airportRunways,[role]:{airport:proc.airport,id:proc.runway}};
+    proc.legs.forEach((leg,i)=>applyCodedLimits(p,proc.fixes[i],leg));
+    if(oldActive||(!p.direct&&!p.finished&&oldTarget===p.leg)){
+      p.leg=proc.fixes[0];p.direct=null;p.directStop=false;p.navEdited=true;p.finished=false;
+    }
+  }
+  function loadCoded(type,value){
+    const prepared=buildCoded(plan(),type,value,points);
+    const draft=begin();cancelParallel(draft);
+    const nearOrigin=type==='Departure'&&!draft.direct&&dist(position,point(draft.route[0]))<3;
+    for(const w of prepared.waypoints)if(!points.some(item=>item.id===w.id))points.push(w);
+    replaceCoded(draft,type,prepared);
+    if(nearOrigin){draft.leg=prepared.proc.fixes[0];draft.navEdited=true;draft.finished=false;}
+    sanitize(draft);setStatus('Procedimento carregado em MOD. Confira as pernas e execute a modificação.');
+  }
+  function prepareMissedApproach(){
+    if(mod)throw Error('Execute ou cancele a modificação pendente antes de preparar a aproximação perdida.');
+    const source=active.proc.Approach;
+    if(!source?.coded||!source.missedLegs?.length||source.missedPrepared)
+      throw Error('A aproximação ativa não possui uma sequência de aproximação perdida disponível para preparar.');
+    const start=source.fixes.length, after=active.route.indexOf(source.fixes.at(-1))+1;
+    const prepared=buildCoded(active,'Approach',{...source,legs:[...source.legs,...source.missedLegs]},points,true);
+    const extra=prepared.waypoints.slice(start), legs=prepared.proc.legs.slice(start);
+    if(extra.length!==source.missedLegs.length+1||after===0)throw Error('A sequência de aproximação perdida está incompleta.');
+    const draft=begin(), proc=draft.proc.Approach, ids=extra.map(w=>w.id);
+    for(const w of extra)if(!points.some(existing=>existing.id===w.id))points.push(w);
+    draft.route.splice(after,0,...ids);proc.fixes.push(...ids);proc.legs.push(...legs);proc.missedPrepared=true;
+    legs.forEach((leg,i)=>applyCodedLimits(draft,ids[i],leg));
+    sanitize(draft);setStatus('Aproximação perdida em MOD. No MAP, selecione uma perna com posição para retomar.');
+  }
+  function editCodedStandby(record,type,variant){
+    if(!record||!Array.isArray(record.route)||record.route.length<2||!kinds.includes(type))throw Error('Selecione um plano standby com origem e destino.');
+    const p=structuredClone(record);p.proc||={};p.constraints||={};p.holds||={};
+    const available=Array.isArray(p.waypoints)?p.waypoints:[];
+    const prepared=variant?buildCoded(p,type,variant,[...points,...available]):null;
+    if(!prepared&&!p.proc[type])throw Error('Procedimento indisponível no plano standby.');
+    replaceCoded(p,type,prepared);delete p.navEdited;
+    const registry=new Map([...available,...(prepared?.waypoints||[])].map(w=>[w.id,w]));
+    p.waypoints=p.route.map(id=>registry.get(id)||point(id)).filter(Boolean).map(w=>({...w}));
+    return p;
+  }
   function updateProc(type,proc){
     const p=begin();cancelParallel(p);removeGroup(p,type);
     if(proc){
@@ -516,6 +681,7 @@
   }
   function activateApproach(vectors=false){
     const procedure=plan().proc.Approach;if(!procedure)return;
+    if(procedure.coded&&(vectors||!navigable(point(procedure.fixes[0]))))throw Error('Selecione uma perna com posição ou use Direct-To para retomar a aproximação.');
     const p=begin();p.finished=false;p.navEdited=true;p.vectors=vectors;p.approachMode=vectors?'VTF':'IAF';p.leg=vectors?procedure.fixes.at(-1):procedure.fixes[0];p.direct=vectors?null:p.leg;p.directStop=false;
     setStatus(vectors?'Curso de entrada do FAF selecionado em MOD. O sequenciamento aguarda a interceptação.':'Direct-To ao IAF carregado em MOD.');
   }
@@ -525,7 +691,13 @@
       if(active.abeamPath){const i=active.abeamPath.indexOf(t.id);if(i>=0)for(let j=i+1;j<active.abeamPath.length;j++)sum+=courseDistance(point(active.abeamPath[j-1]),point(active.abeamPath[j])).distance;}
       return sum;
     }
-    const idx=active.route.lastIndexOf(t.id);if(idx>=0)for(let n=idx+1;n<active.route.length;n++)sum+=courseDistance(point(active.route[n-1]),point(active.route[n])).distance;return sum;}
+    const idx=active.route.lastIndexOf(t.id);
+    for(let n=idx+1;idx>=0&&n<active.route.length;n++){
+      const from=point(active.route[n-1]),to=point(active.route[n]);
+      if(!navigable(from)||!navigable(to)||approachEndsAt(active,from.id,to.id))break;
+      sum+=courseDistance(from,to).distance;
+    }
+    return sum;}
   function sequence(){const t=target();if(!t)return false;
     if(navigation.suspended){navigation.passed=true;return false;}
     const loop=navigation.holding;
@@ -540,9 +712,11 @@
     delete active.abeamPath;delete active.directCourse;
     active.direct=null;active.directStop=false;
     if(stop||idx<0||idx>=active.route.length-1){active.finished=stop?'DISCON':'ARRIVED';active.leg=null;return true;}
-    active.leg=active.route[idx+1];if(active.proc.Approach?.fixes.includes(active.leg))active.approachMode='ACTIVE';return true;}
+    if(approachEndsAt(active,t.id,active.route[idx+1])){active.finished='DISCON';active.leg=null;return true;}
+    active.leg=active.route[idx+1];if(point(active.leg)?.discontinuity){active.finished='DISCON';return true;}
+    if(active.proc.Approach?.fixes.includes(active.leg))active.approachMode=point(active.leg)?.missed?'MISSED':'ACTIVE';return true;}
   function pointSegmentDistance(p,a,b){const dx=b.x-a.x,dy=b.y-a.y;const u=Math.min(1,Math.max(0,((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy||1)));return Math.hypot(a.x+u*dx-p.x,a.y+u*dy-p.y);}
-  function intercept(a,b){const proc=active.proc.Approach;if(!active.vectors||!proc)return;const faf=point(proc.fixes.at(-1)),apt=threshold(proc)||point(proc.airport),len=dist(faf,apt),ux=(apt.x-faf.x)/len,uy=(apt.y-faf.y)/len;
+  function intercept(a,b){const proc=active.proc.Approach;if(!active.vectors||!proc||proc.coded)return;const faf=point(proc.fixes.at(-1)),apt=threshold(proc)||point(proc.airport),len=dist(faf,apt),ux=(apt.x-faf.x)/len,uy=(apt.y-faf.y)/len;
     const along=(b.x-faf.x)*ux+(b.y-faf.y)*uy;const lateral=p=>(p.x-faf.x)*uy-(p.y-faf.y)*ux;
     if(along<=.2 && (Math.abs(lateral(b))<=.35||lateral(a)*lateral(b)<0)){active.vectors=false;active.approachMode='VTF ACTIVE';}}
   function advance(nm){if(!Number.isFinite(nm)||nm<=0)return;let left=nm,moved=0;
@@ -564,8 +738,8 @@
     if(Number.isFinite(seconds)&&seconds>0){simTime+=seconds;groundspeed=moved/seconds*3600;}
     notify('position');}
   function resetPosition(sample){if(!sample||!Number.isFinite(sample.x)||!Number.isFinite(sample.y))return;position=geo(sample.x,sample.y);clearNavigation();distanceFlown=0;simTime=0;groundspeed=0;notify('position');}
-  function state(){const t=target();return {nationalRoute:nationalRoute(),navGuidance:navigationGuidance(),headings:{...active.headings},navigationMode:!active.direct&&Object.hasOwn(active.headings||{},active.leg)?'MANSEQ':navigation.holding?'HOLD':navigation.obsMag!==null?'OBS':navigation.suspended?'SUSP':'LEG',suspended:navigation.suspended,obsCourseMag:navigation.obsMag,holdActive:navigation.holding?{fix:navigation.holding.fix,phase:navigation.holding.nodes[navigation.holding.index].phase,exitPending:navigation.holding.exitPending,laps:navigation.holding.laps}:null,route:[...active.route],airways:structuredClone(active.airways||[]),direct:active.direct,directCourse:active.direct?active.directCourse??null:null,abeamPath:active.direct?[...(active.abeamPath||[])]:[],activeLeg:active.leg,points:points.filter(p=>active.route.includes(p.id)||mod?.route.includes(p.id)||p.id===active.direct||p.id===mod?.direct||(!p.legacy&&!p.procedure&&!p.offsetRef&&!p.parallelRef&&!p.abeamOf&&!p.headingLeg)),mod,position:{...position},target:t?{...t}:null,parallelOffset:active.parallelOffset?structuredClone(active.parallelOffset):null,flyOver:{...active.flyOver},hold:active.holds,constraints:active.constraints,legRestrictions:active.legRestrictions||{},procedures:active.proc,selected,zoom:48/rangeNm,rangeNm,mapSettings:{basemap,headingRing,detail,vsdInset},orientation,mapCenter,layers:{...activeLayer},distanceFlown,simTime,groundspeed,magneticVariation:-21,remaining:pathLength(),trackTrue,airportRunways:structuredClone(active.airportRunways||{}),runway:departureRunway(),destinationRunway:destinationRunway(),finished:active.finished||null,vectors:!!active.vectors,approachMode:active.approachMode||null};}
-  function notify(reason){updateReadouts();window.dispatchEvent(new CustomEvent('flight-change',{detail:{reason,state:state()}}));}
+  function state(){const t=target();return {nationalRoute:nationalRoute(),navGuidance:navigationGuidance(),headings:{...active.headings},navigationMode:active.finished==='DISCON'?'DISCON':!active.direct&&Object.hasOwn(active.headings||{},active.leg)?'MANSEQ':navigation.holding?'HOLD':navigation.obsMag!==null?'OBS':navigation.suspended?'SUSP':'LEG',suspended:navigation.suspended,obsCourseMag:navigation.obsMag,holdActive:navigation.holding?{fix:navigation.holding.fix,phase:navigation.holding.nodes[navigation.holding.index].phase,exitPending:navigation.holding.exitPending,laps:navigation.holding.laps}:null,route:[...active.route],airways:structuredClone(active.airways||[]),direct:active.direct,directCourse:active.direct?active.directCourse??null:null,abeamPath:active.direct?[...(active.abeamPath||[])]:[],activeLeg:active.leg,points:points.filter(p=>active.route.includes(p.id)||mod?.route.includes(p.id)||p.id===active.direct||p.id===mod?.direct||(!p.legacy&&!p.procedure&&!p.offsetRef&&!p.parallelRef&&!p.abeamOf&&!p.headingLeg)),mod,position:{...position},target:t?{...t}:null,parallelOffset:active.parallelOffset?structuredClone(active.parallelOffset):null,flyOver:{...active.flyOver},hold:active.holds,constraints:active.constraints,legRestrictions:active.legRestrictions||{},procedures:active.proc,selected,zoom:48/rangeNm,rangeNm,mapSettings:{basemap,headingRing,detail,vsdInset},orientation,mapCenter,layers:{...activeLayer},distanceFlown,simTime,groundspeed,magneticVariation:-21,remaining:pathLength(),trackTrue,airportRunways:structuredClone(active.airportRunways||{}),runway:departureRunway(),destinationRunway:destinationRunway(),finished:active.finished||null,vectors:!!active.vectors,approachMode:active.approachMode||null};}
+  function notify(reason,action){updateReadouts();window.dispatchEvent(new CustomEvent('flight-change',{detail:{reason,action,state:state()}}));}
   function localPlans(){try{const list=JSON.parse(localStorage.getItem("pc12plans2")||"[]");return Array.isArray(list)?list.filter(s=>s&&typeof s.name==="string"&&Array.isArray(s.active?.route)):[];}catch{return []}}
   function persist(list){try{localStorage.setItem("pc12plans2",JSON.stringify(list));return true}catch{return false}}
   const uiById=(host,id)=>host.querySelector('#'+id);
@@ -575,7 +749,7 @@
   function flightList(p){
     return p.route.map((id,i)=>{
       const group=kinds.find(kind=>p.proc[kind]?.fixes.includes(id)),dest=point(id),from=i>0?point(p.route[i-1]):null;
-      const geometry=from?courseDistance(from,dest):null;
+      const geometry=navigable(from)&&navigable(dest)&&!approachEndsAt(p,from.id,id)?courseDistance(from,dest):null;
       const flags=[p.direct===id?'D→':'',p.leg===id?'TO':'',i===0?'Origin':i===p.route.length-1?'Destination':'',group||'',geometry?formatBrg(geometry.bearing)+' · '+geometry.distance.toFixed(1)+' NM':'',p.constraints[id]!==undefined?p.constraints[id]+' ft':'',p.holds[id]?'HOLD':'',p.flyOver?.[id]?'Fly Over':''];
       return '<button class="listbtn '+(id===selected?'active':'')+'" data-way="'+esc(id)+'"><span>'+((p.flyOver?.[id])?'⊙ ':'◇ ')+esc(routePointName(id))+'</span><small>'+flags.filter(Boolean).join(' · ')+'</small></button>';
     }).join('');
@@ -593,12 +767,13 @@
     return '<div class="tabrow">'+["Route","Catalog","User Waypoints"].map(k=>'<button data-ft="'+k+'" aria-pressed="'+(k===flightTab)+'">'+k+'</button>').join("")+cmd('PROC','goProc')+cmd('Reiniciar SBBR → SBGO','scenario')+'</div><div class="sgrid">'+left+right+'</div>'
   }
   const field=(title,id,options,value)=>'<label>'+title+'<select id="'+id+'">'+options.map(([v,name])=>'<option value="'+esc(v)+'" '+(String(v)===String(value)?'selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>';
-  const coords=p=>Math.abs(p.lat).toFixed(4)+'° '+(p.lat<0?'S':'N')+' · '+Math.abs(p.lon).toFixed(4)+'° '+(p.lon<0?'W':'E');
+  const coords=p=>!navigable(p)?'Sem posição navegável':Math.abs(p.lat).toFixed(4)+'° '+(p.lat<0?'S':'N')+' · '+Math.abs(p.lon).toFixed(4)+'° '+(p.lon<0?'W':'E');
   const formatBrg=n=>String(Math.round(n)%360).padStart(3,'0')+'°T';
   const fmtTime=mins=>Number.isFinite(mins)?Math.floor(mins/60)+'h '+String(Math.floor(mins%60)).padStart(2,'0')+'min':'—';
   function directScreen(){
     const byDistance=(a,b)=>courseDistance(position,a).distance-courseDistance(position,b).distance;
     let group=directGroup==='Flight Plan'?plan().route.map(point):visiblePoints().filter(p=>!p.procedure||plan().route.includes(p.id));
+    group=group.filter(navigable);
     if(directGroup==='Nearest')group=group.slice().sort(byDistance);
     if(!group.length)return wrap('Direct-To',row(cmd('Pistas e aeródromos do Brasil','brRunways')));
     if(!group.some(p=>p.id===selected))selected=group[0].id;
@@ -891,9 +1066,9 @@
   function mapGeometry(w,h,preview=null,focus=null){
     const heading=(globalThis.AvionicsApp?.state?.actualHeading??(trackTrue-runway.magneticVariation))+runway.magneticVariation;
     const angle=preview||orientation==='North Up'?0:-(orientation==='Track Up'?trackTrue:heading)*rad;
-    const candidates=preview?[point(preview.airport),...preview.fixes.map(item=>typeof item==='string'?point(item):item)]:[position,...active.route.map(point),...(mod?.route||[]).map(point)];
+    const candidates=(preview?[point(preview.airport),...preview.fixes.map(item=>typeof item==='string'?point(item):item)]:[position,...active.route.map(point),...(mod?.route||[]).map(point)]).filter(navigable);
     const xs=candidates.map(p=>p.x),ys=candidates.map(p=>p.y),left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
-    const fit=preview||mapCenter==='Rota',center=focus|| (fit?geo((left+right)/2,(top+bottom)/2):mapCenter==='Waypoint'?(point(selected)||position):position);
+    const fit=preview||mapCenter==='Rota',center=(navigable(focus)?focus:null)|| (fit?geo((left+right)/2,(top+bottom)/2):mapCenter==='Waypoint'&&navigable(point(selected))?point(selected):position);
     const radius=Math.min(w*.466,h*(orientation==='North Up'?.405:.36));
     const scale=preview?Math.min(w,h)*.43/Math.max(6,Math.hypot(right-left,bottom-top)/2):radius/rangeNm;
     const originY=!fit&&!focus&&mapCenter==='Aeronave'&&orientation!=='North Up'?h*.693:h/2;
@@ -906,6 +1081,7 @@
   }
   function mapMarkers(){
     return visiblePoints().filter(p=>{
+      if(!navigable(p))return false;
       if(active.route.includes(p.id)||mod?.route.includes(p.id)||p.id===active.direct||p.id===mod?.direct)return true;
       if(!activeLayer.waypoints||p.procedure||p.legacy||p.offsetRef||p.parallelRef)return false;
       const threshold=p.type==='Airport'?5:p.user?30:55;
@@ -1025,6 +1201,7 @@
     const activeInk=nav?.fd&&nav.lateral==='FMS'?'#d091cf':'#77c987',modInk='#9be1e3',white='#ededed',back='#262a29';
     function path(pts,color,line=1,dash=[]){if(!pts.length)return;ctx.strokeStyle=color;ctx.lineWidth=line;ctx.setLineDash(dash);ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.stroke();ctx.setLineDash([]);}
     function routePath(from,to,color,line,dash){
+      if(!navigable(from)||!navigable(to))return;
       const course=courseDistance(from,to),positions=[project(from)];
       if(course.trueCourse)for(let nm=40;nm<course.distance;nm+=40)positions.push(project(sphericalStep(from,course.bearing,nm)));
       positions.push(project(to));path(positions,color,line,dash);
@@ -1076,17 +1253,17 @@
           }
         }
       }
-      if(focus)path([own,project(focus)],white,1,[2,3]);
-      else if(mapCenter==='Waypoint'&&point(selected))path([own,project(point(selected))],white,1,[2,3]);
+      if(navigable(focus))path([own,project(focus)],white,1,[2,3]);
+      else if(mapCenter==='Waypoint'&&navigable(point(selected)))path([own,project(point(selected))],white,1,[2,3]);
       for(let i=1;i<active.route.length;i++){
         const from=point(active.route[i-1]),to=point(active.route[i]);
         const color=!active.direct&&to.id===active.leg?activeInk:white;
-        routePath(from,to,color,2.2);
+        if(!approachEndsAt(active,from.id,to.id))routePath(from,to,color,2.2);
       }
       if(mod){
         for(let i=1;i<mod.route.length;i++){
           const from=mod.route[i-1],to=mod.route[i];
-          if(!active.route.some((id,j)=>id===from&&active.route[j+1]===to))routePath(point(from),point(to),modInk,2,[5,3]);
+          if(!approachEndsAt(mod,from,to)&&!active.route.some((id,j)=>id===from&&active.route[j+1]===to))routePath(point(from),point(to),modInk,2,[5,3]);
         }
         if(mod.direct&&mod.direct!==active.direct)routePath(position,point(mod.direct),modInk,2,[5,3]);
       }
@@ -1136,14 +1313,14 @@
   const fixes=readList(fixStorage).filter(f=>f&&/^FIX-\d{2,}$/.test(f.id)&&fixTypes.includes(f.type));
   function buttons(items,key,on){return '<div class="tabrow">'+items.map(v=>'<button data-'+key+'="'+esc(v)+'" aria-pressed="'+(v===on)+'">'+esc(v)+'</button>').join('')+'</div>';}
   function listButton(id,label,sub,attr,isActive){return '<button class="listbtn '+(isActive?'active':'')+'" data-'+attr+'="'+esc(id)+'"><span>'+esc(label)+'</span><small>'+esc(sub)+'</small></button>';}
-  function listRefs(){return visiblePoints().filter(p=>!p.procedure||plan().route.includes(p.id)).map(p=>[p.id,p.id]);}
+  function listRefs(){return visiblePoints().filter(p=>navigable(p)&&(!p.procedure||plan().route.includes(p.id))).map(p=>[p.id,p.id]);}
   const isUser=p=>p?.user||p?.type==='User';
   function nearestScreen(){
     const center=nearFrom==='Destino'?point(active.route.at(-1)):position;
     const cat=p=>nearFilter==='All'||(nearFilter==='Airports'?p.type==='Airport':nearFilter==='User WPTs'?isUser(p):p.type!=='Airport'&&!isUser(p));
     const candidates=new Map(visiblePoints().map(p=>[p.id,p]));
     if(nearFilter==='Airports'||nearFilter==='All')for(const p of nearestAirports(center))if(!candidates.has(p.id))candidates.set(p.id,p);
-    const items=[...candidates.values()].filter(p=>cat(p)&&(!p.procedure||plan().route.includes(p.id))).sort((a,b)=>dist(center,a)-dist(center,b));
+    const items=[...candidates.values()].filter(p=>navigable(p)&&cat(p)&&(!p.procedure||plan().route.includes(p.id))).sort((a,b)=>dist(center,a)-dist(center,b));
     if(!items.some(p=>p.id===selected)&&items.length)selected=items[0].id;
     const first=point(selected), rows=items.map(p=>listButton(p.id,p.id+(p.name?' · '+p.name:''),formatBrg(bearing(center,p))+' · '+dist(center,p).toFixed(1)+' NM','select',p.id===selected)).join('');
     return '<div class="sgrid">'+wrap('Nearest',buttons(['Airports','Intersections','User WPTs','All'],'near-filter',nearFilter)+field('Pesquisar próximo de','near-from',[['Aeronave','Posição da aeronave'],['Destino','Destino do plano']],nearFrom)+rows+(rows?'':'<p>Nenhum waypoint nesta categoria.</p>'))+wrap('Waypoint Options',items.length?'<p>'+esc(first.id)+' · '+coords(first)+'</p>'+row(cmd('Waypoint Info','wayInfo')+cmd('D→ Direct-To','todirect')+cmd('Map','wayMap')):'<p>Selecione outra categoria ou crie um waypoint.</p>')+'</div>';
@@ -1181,7 +1358,7 @@
     if(!result||!Number.isFinite(result.lat+result.lon)||Math.abs(result.lat)>85||Math.abs(result.lon)>180){setStatus('Posição inválida ou radiais sem interseção à frente das referências.');return;}
     const item={id,...result,type:val('u-type')==='Airport'?'Airport':'User',user:true};if(old)Object.assign(old,item);else points.push(item);userId=id;editingUser=false;selected=id;setStatus(saveList(userStorage,points.filter(isUser))?'Waypoint salvo neste navegador.':'Waypoint disponível nesta sessão.');
   }
-  function remainingSegments(){const tgt=target();if(!tgt)return [];const idx=active.route.lastIndexOf(tgt.id);const ids=active.directStop||idx<0?[]:active.route.slice(idx+1);const line=[position,tgt,...ids.map(point)];return line.slice(1).map((p,i)=>[line[i],p]);}
+  function remainingSegments(){const tgt=target();if(!tgt)return [];const idx=active.route.lastIndexOf(tgt.id);const ids=active.directStop||idx<0?[]:active.route.slice(idx+1);const segments=[];let from=position;for(const to of [tgt,...ids.map(point)]){if(!navigable(to)||approachEndsAt(active,from.id,to.id))break;segments.push([from,to]);from=to;}return segments;}
   function fixIntersection(f){
     const ref=point(f.ref),ray=f.value*rad;let travelled=0;
     for(const [a,b] of remainingSegments()){
@@ -1275,7 +1452,7 @@
         case "info":return app().open("Waypoint Info");
         case "goPlan":return app().open("Flight Plan");
         case "goMap":return app().open("Map");
-        default:if(k.startsWith('tune-')){const freq=k.slice(5);try{if(!window.AvionicsApp?.act)throw Error('Rádio indisponível.');AvionicsApp.act('frequency',{radio:'COM1',value:freq});setStatus('COM1 STBY · '+freq+' MHz');}catch(err){setStatus(err.message);}break;}if(k.startsWith("slot-")){const slot=localPlans()[Number(k.slice(5))];if(slot){for(const p of slot.points||[])if(!point(p.id))points.push({...p,...geo(p.x,p.y)});if(!slot.active?.route?.length||!slot.active.route.every(id=>point(id))){setStatus("Plano salvo contém pontos indisponíveis.");break;}begin();mod=structuredClone(slot.active);mod.navEdited=true;setStatus("Plano salvo carregado em MOD.")}}
+        default:if(k.startsWith('tune-')){const freq=k.slice(5);try{if(!window.AvionicsApp?.act)throw Error('Rádio indisponível.');AvionicsApp.act('frequency',{radio:'COM1',value:freq});setStatus('COM1 STBY · '+freq+' MHz');}catch(err){setStatus(err.message);}break;}if(k.startsWith("slot-")){const slot=localPlans()[Number(k.slice(5))];if(slot){for(const p of slot.points||[])if(!point(p.id))points.push(restorePoint(p));if(!slot.active?.route?.length||!slot.active.route.every(id=>point(id))){setStatus("Plano salvo contém pontos indisponíveis.");break;}begin();mod=structuredClone(slot.active);mod.navEdited=true;setStatus("Plano salvo carregado em MOD.")}}
       }
       rerender();
     };
@@ -1292,7 +1469,7 @@
       else if(id==='map-center'){
         mapCenter=value;
         if(value==='Rota'){
-          const positions=[position,...(mod||active).route.map(point)];
+          const positions=[position,...(mod||active).route.map(point)].filter(navigable);
           const span=Math.hypot(Math.max(...positions.map(p=>p.x))-Math.min(...positions.map(p=>p.x)),Math.max(...positions.map(p=>p.y))-Math.min(...positions.map(p=>p.y)));
           rangeNm=mapRanges.find(n=>n>=span/2)||mapRanges.at(-1);
         }
@@ -1370,6 +1547,8 @@
     return structuredClone({version:1,active,mod,undo,points,fixes,position,navigation,selected,zoom:48/rangeNm,rangeNm,mapSettings:{basemap,headingRing,detail,vsdInset},orientation,mapCenter,layers:activeLayer,distanceFlown,simTime,groundspeed,trackTrue});
   }
   const isPosition=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<30000&&Math.abs(p.y)<30000;
+  const isStoredPoint=p=>p&&(p.coded&&p.procedure&&p.discontinuity===true||isPosition(p));
+  const restorePoint=p=>p.discontinuity?{...p}:{...p,...geo(p.x,p.y)};
   const isRecord=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
   const allowedId=id=>typeof id==='string'&&/^[A-Z0-9][A-Z0-9-]{0,11}$/.test(id);
   function validLegRestriction(r){
@@ -1394,17 +1573,20 @@
       const q=p.parallelOffset;
       if(!isRecord(q)||!Array.isArray(q.anchors)||!Array.isArray(q.ids)||q.anchors.length<2||q.ids.length!==q.anchors.length||!q.anchors.every(id=>ids.has(id))||!q.ids.every(id=>ids.has(id)&&p.route.includes(id))||!Number.isFinite(q.distance)||q.distance<1||q.distance>50||!Number.isFinite(q.angle)||q.angle<=0||q.angle>90||!['Left','Right'].includes(q.side))return false;
     }
-    if(p.airways!==undefined&&(!Array.isArray(p.airways)||!p.airways.every(v=>v&&Object.hasOwn(trainingAirways,v.name)&&Array.isArray(v.legs)&&v.legs.length>=2&&v.legs[0]===v.entry&&v.legs.at(-1)===v.exit&&v.legs.every(id=>ids.has(id))&&contiguous(p.route,v.legs)&&Array.isArray(v.inserted)&&v.inserted.every(id=>v.legs.includes(id)))))return false;
+    if(p.airways!==undefined&&(!Array.isArray(p.airways)||!p.airways.every(v=>v&&(Object.hasOwn(trainingAirways,v.name)||/^[A-Z0-9]{1,12}$/.test(v.name)&&/^\d{4}$/.test(v.cycle))&&Array.isArray(v.legs)&&v.legs.length>=2&&v.legs[0]===v.entry&&v.legs.at(-1)===v.exit&&v.legs.every(id=>ids.has(id))&&contiguous(p.route,v.legs)&&Array.isArray(v.inserted)&&v.inserted.every(id=>v.legs.includes(id)))))return false;
     if(p.flyOver!==undefined&&(!isRecord(p.flyOver)||!Object.entries(p.flyOver).every(([id,on])=>(p.route.includes(id)||p.parallelOffset?.anchors.includes(id))&&on===true)))return false;
     if(!Object.entries(p.constraints).every(([id,n])=>ids.has(id)&&Number.isFinite(n)&&n>=0&&n<=30000))return false;
     if(!Object.entries(p.holds).every(([id,h])=>ids.has(id)&&h&&Number.isFinite(h.course)&&h.course>=0&&h.course<360&&['Left','Right'].includes(h.turn)&&(h.legType===undefined||['Time','Distance'].includes(h.legType))&&(h.seconds===undefined||Number.isInteger(h.seconds)&&h.seconds>0)&&(h.distance===undefined||Number.isFinite(h.distance)&&h.distance>0)))return false;
     return Object.entries(p.proc).every(([type,proc])=>kinds.includes(type)&&isRecord(proc)&&Array.isArray(proc.fixes)&&proc.fixes.length>0&&proc.fixes.every(id=>ids.has(id))&&
-      typeof proc.name==='string'&&(!proc.airport||rules[proc.airport]&&[0,1].includes(proc.run)));
+      typeof proc.name==='string'&&(proc.coded?
+        !!proc.airport&&proc.airport===(type==='Departure'?p.route[0]:p.route.at(-1))&&contiguous(p.route,proc.fixes)&&
+        Array.isArray(proc.legs)&&proc.legs.length===proc.fixes.length&&proc.legs.every(l=>isRecord(l)&&typeof l.path==='string')&&Array.isArray(proc.missedLegs):
+        !proc.airport||rules[proc.airport]&&[0,1].includes(proc.run)));
   }
   function restore(value){
     if(!isRecord(value)||value.version!==1)return false;
     let s;try{s=structuredClone(value);}catch{return false;}
-    if(!Array.isArray(s.points)||!s.points.length||s.points.length>10000||!s.points.every(p=>isPosition(p)&&allowedId(p.id)))return false;
+    if(!Array.isArray(s.points)||!s.points.length||s.points.length>10000||!s.points.every(p=>isStoredPoint(p)&&allowedId(p.id)))return false;
     const ids=new Set(s.points.map(p=>p.id));if(ids.size!==s.points.length||!ids.has('SBBR')||!ids.has('SBGO'))return false;
     if(!validPlan(s.active,ids)||(s.mod!==null&&!validPlan(s.mod,ids))||!Array.isArray(s.undo)||!s.undo.every(p=>validPlan(p,ids)))return false;
     const nav=s.navigation;
@@ -1418,14 +1600,14 @@
        s.mapSettings?.vsdInset!==undefined&&typeof s.mapSettings.vsdInset!=='boolean')return false;
     if(!['North Up','Heading Up','Track Up'].includes(s.orientation)||!['Aeronave','Rota','Waypoint'].includes(s.mapCenter)||!isRecord(s.layers)||!Object.keys(activeLayer).every(k=>typeof s.layers[k]==='boolean'))return false;
     if(!Array.isArray(s.fixes)||!s.fixes.every(f=>isRecord(f)&&/^FIX-\d+$/.test(f.id)&&fixTypes.includes(f.type)&&Number.isFinite(f.value)&&(!f.ref||allowedId(f.ref))))return false;
-    points.splice(0,points.length,...s.points.map(p=>({...p,...geo(p.x,p.y)})));fixes.splice(0,fixes.length,...s.fixes);
+    points.splice(0,points.length,...s.points.map(restorePoint));fixes.splice(0,fixes.length,...s.fixes);
     graphicalEdit=null;active=s.active;mod=s.mod;undo=s.undo;
     selected=ids.has(s.selected)?s.selected:(s.active.leg||s.active.route[0]);
     orientation=s.orientation;mapCenter=s.mapCenter;activeLayer=s.layers;
     if(s.rangeNm!==undefined)rangeNm=s.rangeNm;
     else{
       // Earlier snapshots scaled route-fit views to the route bounds; preserve that framing.
-      const route=[s.position,...active.route.map(point),...(mod?.route||[]).map(point)];
+      const route=[s.position,...active.route.map(point),...(mod?.route||[]).map(point)].filter(navigable);
       const spanX=Math.max(...route.map(p=>p.x))-Math.min(...route.map(p=>p.x));
       const spanY=Math.max(...route.map(p=>p.y))-Math.min(...route.map(p=>p.y));
       const extent=mapCenter==='Rota'?Math.max(6,Math.hypot(spanX,spanY)/2):48;
@@ -1487,9 +1669,10 @@
       for(const ident of route){
         const saved=waypoints.find(w=>w?.id===ident),existing=point(ident);
         if(existing){
-          if(saved&&(!isPosition(saved)||dist(existing,saved)>.01))throw Error('As coordenadas de '+ident+' divergem da rota armazenada.');
+          if(saved&&(!isStoredPoint(saved)||!!existing.discontinuity!==!!saved.discontinuity||dist(existing,saved)>.01||saved.coded&&existing.codedKey!==saved.codedKey))throw Error('As coordenadas de '+ident+' divergem da rota armazenada.');
         }else{
-          if(!isPosition(saved))throw Error('Waypoint indisponível na rota standby: '+ident);
+          if(!isStoredPoint(saved))throw Error('Waypoint indisponível na rota standby: '+ident);
+          if(saved.coded){missing.set(ident,restorePoint(saved));continue;}
           const heading=Object.hasOwn(headings,ident);
           missing.set(ident,{id:ident,type:heading?'Heading Leg':saved.national&&saved.type==='Airport'?'Airport':'Stored waypoint',...(saved.national&&saved.type==='Airport'?{national:true}:{}),...(heading?{headingLeg:true,calculated:true,offsetLabel:'MANSEQ'}:{}),name:String(saved.name||ident),...geo(saved.x,saved.y)});
         }
@@ -1537,6 +1720,10 @@
     }else if(name==='removeProcedure'){
       if(!kinds.includes(value.type)||!p.proc[value.type])throw Error('Procedimento indisponível.');
       updateProc(value.type,null);
+    }else if(name==='prepareMissedApproach'){
+      prepareMissedApproach();
+    }else if(name==='loadCodedProcedure'){
+      loadCoded(value.type||value.kind,value);
     }else if(name==='loadProcedure'){
       const type=value.type, index=value.variant??0, run=value.run??0, transition=value.transition??0;
       if(!kinds.includes(type)||!Number.isInteger(index)||index<0||index>=labels[type].length||![run,transition].every(k=>k===0||k===1))throw Error('Seleção de procedimento inválida.');
@@ -1550,12 +1737,12 @@
       activateApproach(name==='vectors');
     }else throw Error('Comando FMS indisponível.');
     purgeOffsetPoints();if(mapHost?.isConnected)drawUI(mapHost,currentApp);
-    notify('plan');return state();
+    notify('plan',name);return state();
   }
   const frequencies=id=>(airportData[id]?.frequencies||[]).map(([name,frequency])=>({name,frequency}));
   function setMapLayer(key,on){
     if(!Object.hasOwn(activeLayer,key)||typeof on!=="boolean")return false;
     activeLayer[key]=on;refreshMap();notify('map');globalThis.Studio?.refresh?.();return true;
   }
-  window.FlightSuite={courseDistance,moveNational:(p,heading,distance)=>sphericalStep(geo(p.x,p.y),heading,distance),lookupAirport:id=>{const p=point(id);return p?.type==='Airport'?p:null;},searchWaypoints,nearestAirports,airportRunways,bindMapRange,mapViewportHeight,orientationBox,cycleOrientation,setMapSettings,changeMapRange,clearForInitialization,previewParallel:parallelGeometry,procedureCatalog:(type,airport)=>Object.hasOwn(labels,type)&&Object.hasOwn(rules,airport)?[...labels[type]]:[],mapHit,mountRadial,openMapRadial,trainingChart:(type,airport,variant=0,run=0,transition=0)=>labels[type]?.[variant]&&rules[airport]?.runways[run]&&[0,1].includes(transition)?makeProcedure(type,airport,variant,run,transition,null,'BARO',true):null,trainingRunways:airportRunways,exerciseRunways:airport=>(rules[airport]?.runways||[]).map((id,i)=>threshold({airport,run:i,runway:id})),abeamCrossings,airwayCatalog:()=>structuredClone(trainingAirways),setMapLayer,state,control,snapshot,restore,startFinal,scenery,projectGeo:local,frequencies,initialize,mount:drawUI,plot,plotInContext,advance,refreshMap,updatePosition,resetPosition,startScenario,stageReturn,setSuspended,setObsCourse};
+  window.FlightSuite={editCodedStandby,lookupWaypoint:point,courseDistance,moveNational:(p,heading,distance)=>sphericalStep(geo(p.x,p.y),heading,distance),lookupAirport:id=>{const p=point(id);return p?.type==='Airport'?p:null;},searchWaypoints,nearestAirports,airportRunways,bindMapRange,mapViewportHeight,orientationBox,cycleOrientation,setMapSettings,changeMapRange,clearForInitialization,previewParallel:parallelGeometry,procedureCatalog:(type,airport)=>Object.hasOwn(labels,type)&&Object.hasOwn(rules,airport)?[...labels[type]]:[],mapHit,mountRadial,openMapRadial,trainingChart:(type,airport,variant=0,run=0,transition=0)=>labels[type]?.[variant]&&rules[airport]?.runways[run]&&[0,1].includes(transition)?makeProcedure(type,airport,variant,run,transition,null,'BARO',true):null,trainingRunways:airportRunways,exerciseRunways:airport=>(rules[airport]?.runways||[]).map((id,i)=>threshold({airport,run:i,runway:id})),abeamCrossings,airwayCatalog:()=>structuredClone(trainingAirways),setMapLayer,state,control,snapshot,restore,startFinal,scenery,projectGeo:local,frequencies,initialize,mount:drawUI,plot,plotInContext,advance,refreshMap,updatePosition,resetPosition,startScenario,stageReturn,setSuspended,setObsCourse};
 })();

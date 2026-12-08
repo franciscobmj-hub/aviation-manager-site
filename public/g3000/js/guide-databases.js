@@ -91,7 +91,7 @@ globalThis.GuideDatabases = (() => {
       function click(e) {
         const control=e.target.closest('[data-db]');if(!control)return;
         const key=control.dataset.db;e.stopPropagation();
-        if(key==='brazil'){globalThis.BrNav.open();return;}
+        if(key==='brazil'){globalThis.BrSduProcedures?.open(hooks,{view:'sources'});return;}
         if(key==='back'){
           if(local.menu)local.menu='';
           else if(local.detail)local.detail=null;

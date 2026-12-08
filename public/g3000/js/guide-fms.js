@@ -63,7 +63,7 @@ globalThis.GuideFMS = (() => {
       const initial=start[m.id],type=['approaches','approach','minimums'].includes(initial)?'Approach':'Departure';
       const settings=m.session.guideNearest??={type:'Airport',search:'Present Position',nearId:null,weather:{},length:0};
       screens[m.id]={path:[initial],type,d:draft(m,type),n:settings,airportTab:'Info',searchTab:'Near Location',filter:true,
-        digits:'',mode:'BARO',weatherIndex:0,weatherOn:false,waypoint:null,view:null};
+        digits:'',mode:'BARO',weatherIndex:0,weatherOn:false,waypoint:null,view:null,contextAirport:m.hooks?.sub?.trainingProcedures?m.hooks.sub.airport:null};
     }
     if(frame)frame.guideFMS=screens[m.id];
     return screens[m.id];
@@ -512,13 +512,17 @@ globalThis.GuideFMS = (() => {
       case 'direct':model().control('select',{id});go('5-71');break;
       case 'insert':push(s,'insert');break;
       case 'before':model().control('insert',{id,side:'before',ref:val});go('5-80');break;
-      case 'view-proc':s.contextAirport=id;push(s,'hub');break;
+      case 'view-proc':
+        if(!m.hooks?.example && globalThis.BrSduProcedures && globalThis.BrNav?.airport(id)) {
+          globalThis.BrSduProcedures.open(m.hooks,{airport:id,view:'hub'});break;
+        }
+        s.contextAirport=id;push(s,'hub');break;
       case 'set-runway':{
         const route=activePlan(m).route,role=route[0]===id?'origin':'destination';
         model().control('airportRunway',{role,id,runway:val});go('5-80');break;
       }
-      case 'national':globalThis.BrNav?.open(s.d.airport,val);break;
-      case 'charts':if(globalThis.BrNav&&globalThis.BrNav.airport(id)){globalThis.BrNav.open(id,'IAC');break;}if(globalThis.NativeCharts?.selectAirport(m.display,id))m.hooks?.open?.('Charts');break;
+      case 'national':globalThis.BrSduProcedures?.open(m.hooks,{airport:s.d.airport,kind:val});break;
+      case 'charts':if(globalThis.BrNav&&globalThis.BrNav.airport(id)){globalThis.BrSduProcedures?.open(m.hooks,{airport:id,kind:'IAC'});break;}if(globalThis.NativeCharts?.selectAirport(m.display,id))m.hooks?.open?.('Charts');break;
       case 'frequency':s.frequency=model().frequencies(id)[+val];push(s,'loadFrequency');break;
       case 'tune':globalThis.AvionicsApp.act('frequency',{radio:val.slice(0,4),value:s.frequency.frequency,transfer:val.endsWith('Active')});s.path.pop();break;
       case 'preset':s.query='';push(s,'presetName');break;
@@ -553,7 +557,13 @@ globalThis.GuideFMS = (() => {
     refresh();window.dispatchEvent(new CustomEvent('native-input',{detail:{display:m.display}}));
   }};
   const has=id=>Object.hasOwn(start,id);
-  const mount=(host,id,hooks)=>has(id)&&globalThis.NativeSDU.mountPage(host,id,hooks,page);
+  function mount(host,id,hooks={}) {
+    if(!has(id))return false;
+    if(globalThis.BrSduProcedures && !hooks.example && !hooks.sub?.trainingProcedures &&
+        ['5-144','5-145','5-150','5-152','5-154'].includes(id))
+      return globalThis.BrSduProcedures.mount(host,id,hooks);
+    return globalThis.NativeSDU.mountPage(host,id,hooks,page);
+  }
   for(const id of Object.keys(start))globalThis.NativeSDU?.registerPage(id,page);
   return {has,paintMap,home:name=>homes[name]||null,title:id=>titles[start[id]]||'',mount,unmount:host=>globalThis.NativeSDU?.unmount(host)};
 })();
