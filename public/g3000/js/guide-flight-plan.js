@@ -14,7 +14,33 @@ globalThis.GuideFlightPlan=(()=>{
   const unit=(value,u)=>esc(value)+'<small>'+esc(u)+'</small>';
   const group=(id,label,sub='',action='')=>({type:'group',id,label,sub,action});
   const waypoint=(id,props={})=>({type:'waypoint',id,label:id,...props});
-  const brg=(x,y,variation)=>String((Math.round(Math.atan2(x,-y)*180/Math.PI-variation)+360)%360||360).padStart(3,'0')+'°';
+  function searchField(v,name,label,airportOnly=false){
+    const list='gfp-options-'+v.uid+'-'+name;
+    return '<label>'+esc(label)+'<input name="'+name+'" required data-lookup="'+(airportOnly?'airport':'waypoint')+'" list="'+list+'" maxlength="18" autocomplete="off"></label><datalist id="'+list+'"></datalist>';
+  }
+  function updateOptions(input){
+    const service=globalThis.FlightSuite;
+    const results=input.dataset.lookup==='airport'?globalThis.BrNav.search(input.value,20):service.searchWaypoints(input.value,20);
+    const list=input.form?.querySelector('datalist[id="'+input.getAttribute('list')+'"]');
+    if(list)list.replaceChildren(...results.map(p=>new Option([p.name,p.city,p.type].filter(Boolean).join(' · '),p.id)));
+  }
+  const procKind={Departure:'SID',Arrival:'STAR',Approach:'IAC'};
+  function openProcedures(v,options={}){
+    return globalThis.BrSduProcedures.open(v.hooks,{standbySlot:live.slot,...options});
+  }
+  function makePlan(origin,destination,enroute){
+    const suite=globalThis.FlightSuite;
+    const endpoints=[origin,destination].map(id=>suite.lookupAirport(id));
+    if(endpoints.some(p=>!p)||endpoints[0].id===endpoints[1].id)throw Error('Informe dois aeródromos distintos da base.');
+    const middle=enroute.trim().toUpperCase().split(/[\s,]+/).filter(id=>id&&id!=='DCT').map(id=>{
+      const point=suite.lookupWaypoint(id);
+      if(!point||!finite(point.lat)||!finite(point.lon)||point.coded)throw Error('Identificador ausente ou ambíguo: '+id);
+      return point;
+    });
+    const waypoints=[endpoints[0],...middle,endpoints[1]],route=waypoints.map(p=>p.id);
+    if(new Set(route).size!==route.length)throw Error('A rota contém identificadores repetidos.');
+    return {route,waypoints};
+  }
   const mmss=seconds=>finite(seconds)?Math.floor(Math.round(seconds)/60)+':'+String(Math.round(seconds)%60).padStart(2,'0'):empty;
   function model(f=globalThis.FlightSuite.state(),slot=live.slot){
     const standby=slot!==null,record=standby?globalThis.NativeSDU.standbyPlan(slot):null;
@@ -29,37 +55,40 @@ globalThis.GuideFlightPlan=(()=>{
       rows.push(group(k,label+' '+section.airport,[section.name,section.runway?'RW'+section.runway:''].filter(Boolean).join(' '),k));
       activeGroup.current=k;
     };
+    const hasPosition=p=>finite(p?.x)&&finite(p?.y)&&!p.discontinuity;
+    const arpOnly=i=>i===route.length-1&&proc.Approach?.fixes?.at(-1)===route[i-1]&&proc.Approach?.coded;
     const nmLeft=route.map(()=>null),timeLeg=route.map(()=>null);
     const at=standby?-1:route.indexOf(base.direct||base.leg||active);
     let from=f.position,flown=0;
     if(at>=0)for(let i=at;i<route.length;i++){
       const to=points.get(route[i]);
-      if(!from||!to||Number.isInteger(base.headings?.[route[i]])||base.discontinuities?.includes(route[i]))break;
-      const nm=Math.hypot(to.x-from.x,to.y-from.y);
+      if(!hasPosition(from)||!hasPosition(to)||arpOnly(i)||Number.isInteger(base.headings?.[route[i]])||base.discontinuities?.includes(route[i]))break;
+      const nm=globalThis.FlightSuite.courseDistance(from,to).distance;
       flown+=nm;nmLeft[i]=flown;if(f.groundspeed>1)timeLeg[i]=nm/f.groundspeed*3600;from=to;
     }
     if(base.direct&&!route.includes(base.direct))rows.push(waypoint(base.direct,{sub:'Direct To',active:base.direct===active,point:points.get(base.direct)}));
     route.forEach((id,i)=>{
       const p=points.get(id),previous=points.get(route[i-1]);
       const section=groupFor(id),airway=(base.airways||[]).find(a=>a.legs.slice(1).includes(id));
-      if(i===0){rows.push(group('Origin','Origin',id,'origin'));activeGroup.current='Origin';}
-      else if(i===route.length-1){rows.push({id:'add',type:'add',label:'Add Waypoint or Route'});rows.push(group('Destination','Destination',id,'dest'));activeGroup.current='Destination';}
+      if(i===0){rows.push({...group('Origin','Origin',id,'origin'),runway:base.airportRunways?.origin?.id||proc.Departure?.runway});activeGroup.current='Origin';}
+      else if(i===route.length-1){rows.push({id:'add',type:'add',label:'Add Waypoint or Route'});rows.push({...group('Destination','Destination',id,'dest'),runway:base.airportRunways?.destination?.id||proc.Approach?.runway||proc.Arrival?.runway});activeGroup.current='Destination';}
       else if(section&&section!==activeGroup.current)addGroup(section);
       else if(!section&&airway&&airway.name!==activeGroup.current){
         rows.push(group(airway.name,'Enroute Airway',airway.name+'   '+airway.exit,'airway'));activeGroup.current=airway.name;
       }else if(!section&&!airway)activeGroup.current=null;
-      if(base.discontinuities?.includes(id))rows.push({type:'discon',id:'discon-'+id,label:'// Discontinuity',before:id});
-      const dx=p&&previous?p.x-previous.x:null,dy=p&&previous?p.y-previous.y:null;
-      const nm=finite(dx)?Math.hypot(dx,dy):null,rest=base.legRestrictions?.[id]||{};
+      if(base.discontinuities?.includes(id)&&!p?.discontinuity)rows.push({type:'discon',id:'discon-'+id,label:'// Discontinuity',before:id});
+      const link=hasPosition(p)&&hasPosition(previous)&&!arpOnly(i)&&!base.discontinuities?.includes(id)?
+        globalThis.FlightSuite.courseDistance(previous,p):null;
+      const nm=link?.distance,rest=base.legRestrictions?.[id]||{};
       const t=proc.Approach?.tempComp,adjusted=t?.enabled?t.altitudes?.[id]:undefined;
       const heading=base.headings?.[id],alt=finite(adjusted)?adjusted:base.constraints?.[id];
       const changed=!!f.mod&&!standby&&(f.route[i]!==id||f.constraints?.[id]!==base.constraints?.[id]||
         JSON.stringify(f.legRestrictions?.[id]||{})!==JSON.stringify(rest)||f.headings?.[id]!==heading);
-      const w=waypoint(id,{label:p?.offsetLabel||id,point:p,section:activeGroup.current,active:id===active,changed,selected:id===selected,
-        course:finite(heading)?String(heading).padStart(3,'0')+'°':finite(nm)&&nm>.001?brg(dx,dy,f.magneticVariation||0):null,
+      const w=waypoint(id,{label:p?.offsetLabel||id,point:p,breakBefore:arpOnly(i)||p?.discontinuity,section:activeGroup.current,active:id===active,changed,selected:id===selected,
+        course:finite(heading)?String(heading).padStart(3,'0')+'°':finite(nm)&&nm>.001?String(Math.round((link.bearing-(link.trueCourse?0:f.magneticVariation||0)+360)%360)||360).padStart(3,'0')+'°'+(link.trueCourse?'T':''):null,
         nm:finite(nm)?nm.toFixed(1):null,alt,altType:rest.altType,lower:rest.lower,fpa:rest.fpa,speed:rest.speed,speedType:rest.speedType,adjusted:finite(adjusted),remaining:nmLeft[i],
         ete:timeLeg[i],
-        sub:finite(heading)?'MANSEQ':p?.name||'',icon:p?.type==='Airport'?'airport':base.flyOver?.[id]?'flyover':'fix'});
+        sub:p?.discontinuity?'DISCONTINUITY · '+(p.legType||'MANUAL'):finite(heading)?'MANSEQ':p?.name||'',icon:p?.type==='Airport'?'airport':base.flyOver?.[id]?'flyover':'fix'});
       rows.push(w);
       const hold=base.holds?.[id];
       if(hold)rows.push({...w,id:'hold-'+id,ref:id,label:id,sub:'HOLD',icon:'hold',type:'hold',course:hold.course+'°',nm:hold.legType==='Distance'?hold.distance:null});
@@ -164,7 +193,7 @@ globalThis.GuideFlightPlan=(()=>{
       const delta=choice?[sample.center[0]-choice[1],sample.center[1]-choice[2]]:[0,0];
       plotted=sample.path.filter(Boolean).map(([id,x,y])=>({id,x:((x-sample.center[0])*zz+sample.center[0]+delta[0]-203)*w/296,y:((y-sample.center[1])*zz+sample.center[1]+delta[1]-28)*h/321}));
     }else{
-      const q=data.rows.filter(r=>r.point&&r.type==='waypoint'),own=data.position;
+      const q=data.rows.filter(r=>finite(r.point?.x)&&finite(r.point?.y)&&r.type==='waypoint'),own=data.position;
       if(q.length){
         const route=q.map(r=>r.point),xs=route.map(p=>p.x),ys=route.map(p=>p.y);
         const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
@@ -177,7 +206,9 @@ globalThis.GuideFlightPlan=(()=>{
         let prev=null;
         for(const r of data.rows){
           if(r.type==='discon'||r.type==='temp'){prev=null;continue;}
-          if(r.type!=='waypoint'||!r.point)continue;
+          if(r.breakBefore)prev=null;
+          if(r.type!=='waypoint')continue;
+          if(!finite(r.point?.x)||!finite(r.point?.y)){prev=null;continue;}
           const p=xy(r.point),color=r.changed?'#8ae3ec':r.active?mag:ink;
           if(prev)line(prev,p,color,r.active?2.3:1.2);
           dot(...p,r.active?mag:'#87cbd1',r.icon==='airport');
@@ -241,7 +272,7 @@ globalThis.GuideFlightPlan=(()=>{
       const state=r.active?' gfp-active':r.changed?' gfp-changed':'';
       if(r.type==='group'){
         const apt=['origin','dest'].includes(r.action);
-        const left=apt?cells(r.label,r.sub)+'<span class="gfp-options">◇<small>Options</small></span>':esc(r.label)+(r.id==='Arrival'&&r.transition?'<br>'+esc(r.sub):'');
+        const left=apt?cells(r.label,[r.sub,r.runway&&'RWY '+r.runway].filter(Boolean).join(' · '))+'<span class="gfp-options">◇<small>Options</small></span>':esc(r.label)+(r.id==='Arrival'&&r.transition?'<br>'+esc(r.sub):'');
         const right=apt?'PROC':r.id==='Arrival'&&r.transition?'<small>Transition　　 Runway</small>'+esc(r.transition+'　　 '+r.runway):esc(r.sub||'');
         return '<div class="gfp-row gfp-group">'+key(g,r.label+' '+(r.sub||''),left,leftClass)+key('proc:'+ref,apt?'PROC · '+r.label:r.sub||r.label,right,rightClass+' gfp-double')+'</div>';
       }
@@ -284,7 +315,7 @@ globalThis.GuideFlightPlan=(()=>{
       title=m.title+' Menu';body=key('expand','Expand All Headers')+key('collapse','Collapse All Headers');
       if(m.standby)body+=key('standby-perf','PERF VNAV');
       if(!v.exampleState){
-        body+=key('catalog','Stored Flight Plans');
+        body=key('new-plan','Novo plano de voo')+key('proc-hub','Procedimentos e pistas',null,'',m.route.length<2)+key('sources','Bases de navegação')+(!m.standby?key('airway-entry','Aerovia em rota'):'')+body+key('catalog','Stored Flight Plans');
         if(m.standby)body+=key('copy','Copy Active Flight Plan')+key('activate','Activate Flight Plan',null,'',m.route.length<2);
       }
     }else if(state==='alt'||state==='speed'){
@@ -299,10 +330,19 @@ globalThis.GuideFlightPlan=(()=>{
     }else if(state==='discard'||state==='deleteDiscon'||state==='joinTemp'){
       title=state==='discard'?'Delete MOD':state==='deleteDiscon'?'Delete Discontinuity':'Add to Route';
       body=key('back','Cancel')+key('confirm','OK');
+    }else if(state==='new-plan'){
+      title='Novo plano de voo';
+      body='<form data-fpl-form>'+searchField(v,'origin','Origem · ICAO',true)+searchField(v,'destination','Destino · ICAO',true)+
+        '<label>Em rota · fixos separados por espaço<input name="enroute" autocomplete="off" placeholder="DCT" maxlength="1000"></label>'+
+        '<button type="submit">'+(m.standby?'Salvar no standby':'Revisar em MOD')+'</button></form>';
+    }else if(state==='airport-options'){
+      title=v.endpoint==='origin'?'Origem · '+m.origin:'Destino · '+m.dest;
+      body=key('choose-proc','Pistas e procedimentos')+key('new-plan','Novo plano de voo');
     }else if(state==='add'){
       title='Insert Waypoint or Route';
-      body='<form data-fpl-form><label>Waypoint<input name="ident" required list="gfp-wpts-'+v.uid+'" autocomplete="off" maxlength="12"></label><datalist id="gfp-wpts-'+v.uid+'">'+
-        (v.exampleState?['KMKC','KCOS','KPUB'].map(id=>({id})):globalThis.FlightSuite.state().points).map(p=>'<option value="'+esc(p.id)+'"></option>').join('')+'</datalist><button>Enter ↵</button></form>';
+      body=v.exampleState?'<form data-fpl-form><label>Waypoint<input name="ident" required list="gfp-wpts-'+v.uid+'" autocomplete="off"></label><datalist id="gfp-wpts-'+v.uid+'">'+
+        ['KMKC','KCOS','KPUB'].map(id=>'<option value="'+id+'"></option>').join('')+'</datalist><button>Enter ↵</button></form>':
+        '<form data-fpl-form>'+searchField(v,'ident','Waypoint · identificador')+'<button>Enter ↵</button></form>';
     }else if(state==='exampleProc'){
       title='Procedure';body=['Departure','Arrival','Approach'].map(name=>key('example-'+name,name,cells(name,empty))).join('');
     }else if(state==='exampleWpt'){
@@ -311,17 +351,6 @@ globalThis.GuideFlightPlan=(()=>{
         key('ex-info','Info')+key('ex-leg','Activate Leg',null,'',!r||m.rows.filter(x=>x.type==='waypoint').indexOf(r)===0||m.standby);
     }else if(state==='exampleDetail'){
       title=v.detailTitle;body='<div class="gfp-detail">'+esc(v.detailText)+'</div>';
-    }else if(state==='standbyProcHub'){
-      title='Procedure';body=['Departure','Arrival','Approach'].map(t=>key('standby-proc:'+t,t)).join('');
-    }else if(state==='standbyProc'){
-      const type=v.procType,airport=v.procAirport,suite=globalThis.FlightSuite;
-      title=type;
-      const names=suite.procedureCatalog(type,airport),runways=suite.trainingRunways(airport),prior=globalThis.NativeSDU.standbyPlan(live.slot)?.proc?.[type];
-      const picker=(id,label,items,selected)=>'<label>'+label+'<select name="'+id+'">'+items.map((value,i)=>'<option value="'+i+'"'+(selected===i?' selected':'')+'>'+esc(value)+'</option>').join('')+'</select></label>';
-      body='<strong>'+esc(airport||empty)+'</strong><form data-fpl-form>'+
-        picker('variant','Procedure',names,prior?.variant)+picker('run','Runway',runways.map(r=>'RW'+r.id),prior?.run)+
-        picker('transition','Transition',[0,1].map(i=>suite.trainingChart(type,airport,0,0,i)?.transition||empty),prior?.transitionIndex)+
-        '<button type="submit"'+(names.length&&runways.length?'':' disabled')+'>Load</button></form>';
     }else if(state==='standbyWpt'){
       title='Waypoint Options';body='<div class="gfp-detail">'+esc(m.selected||empty)+'</div>'+key('remove-standby','Delete',null,'',m.route.indexOf(m.selected)<=0||m.selected===m.route.at(-1));
     }
@@ -338,7 +367,7 @@ globalThis.GuideFlightPlan=(()=>{
     const emergency=!v.exampleState&&!m.standby&&Boolean(controls?.canReturn?.());
     const stamp=JSON.stringify([m.title,m.rows,m.selected,v.overlay,emergency,[...v.folded],v.focusMap,v.mapMode,v.message]);
     if(!force&&v.stamp===stamp){paintMap(v,m);return;}
-    if(!force&&['add','alt','speed'].includes(v.overlay)){paintMap(v,m);return;}
+    if(!force&&['new-plan','add','alt','speed'].includes(v.overlay)){paintMap(v,m);return;}
     v.stamp=stamp;
     const old=v.root.querySelector('.gfp-scroll'),top=old?.scrollTop||0,left=old?.scrollLeft||0;
     const keyBefore=v.root.contains(document.activeElement)?document.activeElement?.dataset.fpl:null;
@@ -354,8 +383,9 @@ globalThis.GuideFlightPlan=(()=>{
       ((v.focusMap||['5-159','5-161'].includes(m.example))?key('center','Re-center','⌖<small>Re-center</small>','gfp-center'):'')+'</div>';
     const edit=m.mod?'<div class="gfp-edit-row">'+key('discard','Delete MOD')+key('undo','Undo Last Edit')+key('execute','Execute MOD')+'</div>':'';
     v.root.innerHTML='<header class="gfp-head">'+head+'</header><div class="gfp-main">'+
-      (shownTable?'<section class="gfp-list">'+table(v,m)+(map?browse(v,m):'')+edit+(emergency?key('return','Activate Emergency Return',null,'gfp-return'):'')+'</section>':'')+
+      (shownTable?'<section class="gfp-list">'+(m.route.length||v.exampleState?table(v,m):key('new-plan','Novo plano de voo'))+(map?browse(v,m):'')+edit+(emergency?key('return','Activate Emergency Return',null,'gfp-return'):'')+'</section>':'')+
       (map?mapHtml+(shownTable?'':browse(v,m)):'')+'</div>'+dock+menu(v,m)+(v.message?'<div class="gfp-message" role="status">'+esc(v.message)+key('dismiss','Dismiss','×')+'</div>':'');
+    for(const input of v.root.querySelectorAll('input[data-lookup]'))updateOptions(input);
     if(selecting)v.root.querySelector('.gfp-main').hidden=true;
     const scroll=v.root.querySelector('.gfp-scroll');
     if(scroll){scroll.scrollTop=top;scroll.scrollLeft=left;}
@@ -403,7 +433,7 @@ globalThis.GuideFlightPlan=(()=>{
     };
     const ctrl=(name,params)=>globalThis.FlightSuite.control(name,params);
     switch(cmd){
-      case 'plans':case 'menu':case 'discard':setOverlay(cmd);break;
+      case 'new-plan':case 'plans':case 'menu':case 'discard':setOverlay(cmd);break;
       case 'close-plans':case 'back':v.message='';v.overlay=v.overlayParents.pop()||'';break;
       case 'dismiss':v.message='';break;
       case 'resize':v.hooks.resize?.();return;
@@ -440,10 +470,13 @@ globalThis.GuideFlightPlan=(()=>{
       case 'group':case 'proc':{
         if(!r)return;
         if(e){if(v.id==='5-146')setOverlay('exampleProc');else if(r.action==='Approach'){v.hooks.figure?.('5-155',{example:true,routeSeat:false});return;}else{setOverlay('exampleDetail');v.detailTitle=r.label;v.detailText=[r.sub,r.transition,r.runway].filter(Boolean).join(' · ');}break;}
-        if(m.standby&&r.action!=='airway'){
-          v.procAirport=r.action==='origin'||r.action==='dest'?r.sub:(globalThis.NativeSDU.standbyPlan(live.slot)?.proc?.[r.action]?.airport);
-          if(['origin','dest'].includes(r.action))setOverlay('standbyProcHub');
-          else{v.procType=r.action;setOverlay('standbyProc');}break;
+        if(['origin','dest'].includes(r.action)){
+          v.endpoint=r.action;
+          if(cmd==='group'){setOverlay('airport-options');break;}
+          openProcedures(v,{airport:r.sub,kind:r.action==='origin'?'SID':'STAR'});return;
+        }
+        if(procKind[r.action]&&(cmd==='proc'||m.standby||r.action==='Approach')){
+          openProcedures(v,{airport:r.action==='Departure'?m.origin:m.dest,kind:procKind[r.action]});return;
         }
         if(cmd==='group'&&r.action!=='Approach'&&r.action!=='origin'&&r.action!=='dest'){
           if(v.folded.has(r.id))v.folded.delete(r.id);else v.folded.add(r.id);break;
@@ -451,7 +484,10 @@ globalThis.GuideFlightPlan=(()=>{
         const fig={Departure:'5-149',Arrival:'5-154',Approach:'5-155',origin:'5-144',dest:'5-154',airway:'5-113'}[r.action];
         if(fig)go(v,fig);return;
       }
-      case 'standby-proc':v.procType=num;setOverlay('standbyProc');break;
+      case 'sources':openProcedures(v,{view:'sources'});return;
+      case 'airway-entry':v.hooks.open?.('Airway Entry',{live:true,routeSeat:false});return;
+      case 'proc-hub':openProcedures(v);return;
+      case 'choose-proc':openProcedures(v,{airport:v.endpoint==='origin'?m.origin:m.dest,kind:v.endpoint==='origin'?'SID':'STAR'});return;
       case 'alt':case 'speed':v.editRow=r;setOverlay(cmd);break;
       case 'add':setOverlay('add');break;
       case 'temp':case 'discon':setOverlay(cmd==='temp'?'joinTemp':'deleteDiscon');break;
@@ -502,23 +538,10 @@ globalThis.GuideFlightPlan=(()=>{
   function submit(v,form){
     if(!form.reportValidity())return;
     const fields=new FormData(form),e=v.exampleState;
-    if(v.overlay==='standbyProc'){
-      const p=globalThis.NativeSDU.standbyPlan(live.slot),type=v.procType,airport=v.procAirport;
-      const chart=globalThis.FlightSuite.trainingChart(type,airport,Number(fields.get('variant')),Number(fields.get('run')),Number(fields.get('transition')));
-      if(!p||!chart?.fixes?.length)throw Error('Procedimento indisponível na base de estudo.');
-      p.proc||={};p.waypoints||=[];
-      const drop=kind=>{
-        if(!p.proc[kind])return;const fixes=p.proc[kind].fixes;p.route=p.route.filter(id=>!fixes.includes(id));delete p.proc[kind];
-        for(const fix of fixes)for(const key of ['constraints','legRestrictions','holds','headings','flyOver'])delete p[key]?.[fix];
-      };
-      drop(type);const dep=type==='Departure';
-      if(!dep&&p.route.at(-1)!==airport)drop(type==='Approach'?'Arrival':'Approach');
-      p.route[dep?0:p.route.length-1]=airport;
-      const before=type==='Arrival'?p.proc.Approach?.fixes[0]:null;
-      p.route.splice(dep?1:before?p.route.indexOf(before):p.route.length-1,0,...chart.fixes.map(w=>w.id));
-      p.proc[type]={...chart,fixes:chart.fixes.map(w=>w.id)};
-      for(const w of chart.fixes)if(!p.waypoints.some(q=>q.id===w.id))p.waypoints.push({...w});
-      globalThis.NativeSDU.writeStandby(live.slot,p);
+    if(v.overlay==='new-plan'){
+      const plan=makePlan(fields.get('origin').trim().toUpperCase(),fields.get('destination').trim().toUpperCase(),fields.get('enroute')||'');
+      if(v.model.standby)globalThis.NativeSDU.writeStandby(live.slot,plan);
+      else globalThis.FlightSuite.control('standbyRoute',plan);
     }else if(v.overlay==='add'){
       const id=String(fields.get('ident')||'').trim().toUpperCase(),m=v.model;
       if(e){
@@ -526,10 +549,12 @@ globalThis.GuideFlightPlan=(()=>{
         beginExample(e);(e.added||=[]).push(id);e.selected=id;
       }
       else if(m.standby){
-        const p=globalThis.NativeSDU.standbyPlan(live.slot),w=globalThis.FlightSuite.state().points.find(p=>p.id===id);
-        if(!p||!w||p.route.includes(id))throw Error('Selecione um waypoint da base local que ainda não esteja no plano.');
-        p.route.splice(Math.max(1,p.route.length-1),0,id);p.waypoints.push({...w});globalThis.NativeSDU.writeStandby(live.slot,p);
-      }else globalThis.FlightSuite.control('insert',{id,ref:m.dest,side:'before'});
+        const p=globalThis.NativeSDU.standbyPlan(live.slot),w=globalThis.FlightSuite.lookupWaypoint(id);
+        if(!p||!w||!finite(w.lat)||p.route.includes(w.id))throw Error('Selecione um waypoint da base local que ainda não esteja no plano.');
+        const ref=p.proc?.Arrival?.fixes?.[0]||p.proc?.Approach?.fixes?.[0]||p.route.at(-1);
+        p.route.splice(p.route.indexOf(ref),0,w.id);(p.waypoints||=[]).push({...w});globalThis.NativeSDU.writeStandby(live.slot,p);
+      }else {const arrival=m.rows.find(row=>row.type==='waypoint'&&['Arrival','Approach'].includes(row.section));
+        globalThis.FlightSuite.control('insert',{id,ref:arrival?.id||m.dest,side:'before'});}
     }else{
       const row=v.editRow,changes={};
       for(const field of ['altitude','fpa','speed'])if(fields.has(field)){const raw=fields.get(field);changes[field]=raw===''?null:Number(raw);}
@@ -589,6 +614,7 @@ globalThis.GuideFlightPlan=(()=>{
     const opt={signal:v.events.signal};
     const guard=fn=>{try{fn();}catch(error){v.message=error.message;runData(v,true);}finally{remember();}};
     root.addEventListener('click',ev=>{const target=ev.target.closest?.('[data-fpl]');if(target){ev.stopPropagation();guard(()=>action(v,target.dataset.fpl));}},opt);
+    root.addEventListener('input',ev=>{if(ev.target.matches('input[data-lookup]'))updateOptions(ev.target);},opt);
     root.addEventListener('change',ev=>{
       if(ev.target.name==='altType'){const lower=root.querySelector('.gfp-between');if(lower)lower.hidden=ev.target.value!=='Between';}
     },opt);

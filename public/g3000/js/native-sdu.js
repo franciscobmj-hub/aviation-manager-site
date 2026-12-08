@@ -406,13 +406,15 @@ globalThis.NativeSDU = (() => {
   function standbyPlan(index){return Number.isInteger(index)&&stored.slots[index]?structuredClone(stored.slots[index]):null;}
   function writeStandby(index,plan){
     if(!Number.isInteger(index)||index<0||index>=stored.slots.length||!Array.isArray(plan?.route))return false;
-    stored.slots[index]=structuredClone(plan);saveStore();globalThis.dispatchEvent(new CustomEvent('standby-plan-change'));return true;
+    const slots=[...stored.slots];slots[index]=structuredClone(plan);
+    try{localStorage.setItem(storageKey,JSON.stringify({...stored,slots}));}
+    catch{throw Error('Não foi possível salvar o plano standby neste dispositivo.');}
+    stored.slots=slots;globalThis.dispatchEvent(new CustomEvent('standby-plan-change'));return true;
   }
   function copyToStandby(index){
     if(!Number.isInteger(index)||index<0||index>=stored.slots.length)return false;
     const f=globalThis.FlightSuite.state();
-    stored.slots[index]={route:[...f.route],airportRunways:structuredClone(f.airportRunways||{}),holds:structuredClone(f.hold||{}),airways:structuredClone(f.airways||[]),flyOver:{...f.flyOver},headings:{...f.headings},constraints:{...f.constraints},legRestrictions:structuredClone(f.legRestrictions||{}),proc:structuredClone(f.procedures||{}),waypoints:f.route.map(id=>f.points.find(w=>w.id===id)).filter(Boolean).map(w=>({...w}))};
-    saveStore();globalThis.dispatchEvent(new CustomEvent('standby-plan-change'));return true;
+    return writeStandby(index,{route:[...f.route],airportRunways:structuredClone(f.airportRunways||{}),holds:structuredClone(f.hold||{}),airways:structuredClone(f.airways||[]),flyOver:{...f.flyOver},headings:{...f.headings},constraints:{...f.constraints},legRestrictions:structuredClone(f.legRestrictions||{}),proc:structuredClone(f.procedures||{}),waypoints:f.route.map(id=>f.points.find(w=>w.id===id)).filter(Boolean).map(w=>({...w}))});
   }
   function saveStore() {try{localStorage.setItem(storageKey,JSON.stringify(stored));}catch{}}
   function planList(m) {

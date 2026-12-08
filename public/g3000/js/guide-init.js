@@ -149,7 +149,7 @@ globalThis.GuideInit=(()=>{
             const matches=globalThis.FlightSuite.searchWaypoints(airportQuery).filter(apt=>apt.type==='Airport'&&!apt.legacy);
             for(const apt of matches)button(results,apt.id,()=>{
               globalThis.FlightSuite.lookupAirport(apt.id);
-              change(p=>{p.setup[source]=apt.id;});
+              change(p=>model.assignAirport(p,source,apt.id));
             },apt.name);
             if(!matches.length)add(results,'p','','Nenhum aeródromo encontrado.');
           };

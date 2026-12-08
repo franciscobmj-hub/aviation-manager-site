@@ -18,6 +18,41 @@
   const systems=()=>globalThis.AvionicsApp?.state?.systems||{};
   const save=()=>{try{localStorage.setItem(NAME,JSON.stringify(state));}catch{}};
   const notify=reason=>{save();window.dispatchEvent(new CustomEvent('prime-pages-change',{detail:{reason}}));};
+  function assignAirport(plan,role,airport,runwayId=''){
+    const group={origin:'takeoff',destination:'landing',alternate:'alternate'}[role];
+    const rw=plan[group],changed=plan.setup[role]!==airport||rw.airport!==airport;
+    if(!changed&&(!runwayId||rw.id===runwayId))return false;
+    const end=runwayId&&globalThis.FlightSuite.airportRunways(airport).find(r=>r.id===runwayId);
+    const sync=plan.ret.sync;
+    plan.setup[role]=airport;
+    const selected=blankRunway(airport,runwayId,'',Number.isFinite(end?.lengthM)?Math.round(end.lengthM/.3048):'');
+    if(end){selected.physicalOnly=end.physicalOnly;selected.elevation=end.elevationFt??'';
+      if(Number.isFinite(end.trueHeading)&&Number.isFinite(end.magneticVariation))
+        selected.course=Math.round((end.trueHeading-end.magneticVariation+360)%360)||360;
+    }
+    plan[group]=selected;
+    if(role==='origin'&&sync)plan.ret={...selected,sync:true};
+    return true;
+  }
+  let lastFlightSignature=null;
+  window.addEventListener('flight-change',event=>{
+    const {state:f,action}=event.detail||{};
+    if(action!=='execute'||!f||f.mod||f.route.length<2)return;
+    const values=[['origin',f.route[0],f.airportRunways?.origin?.id||f.procedures?.Departure?.runway||''],
+      ['destination',f.route.at(-1),f.airportRunways?.destination?.id||f.procedures?.Approach?.runway||f.procedures?.Arrival?.runway||'']];
+    const signature=JSON.stringify(values);
+    if(signature===lastFlightSignature)return;
+    lastFlightSignature=signature;
+    let changed=false;
+    for(const [role,airport,id] of values){
+      const active=state.plans.Active,pending=state.mods.Active,previous=active.setup[role];
+      const rw=role==='origin'?'takeoff':'landing';
+      if(pending&&pending.setup[role]===previous&&pending[rw].id===active[rw].id)
+        assignAirport(pending,role,airport,id);
+      if(assignAirport(active,role,airport,id))changed=true;
+    }
+    if(changed)notify('flight-plan');
+  });
   const views=new Set();
   function pushMessage(text,source='Sistema'){
     const entry={id:unique(),text:String(text).trim().slice(0,220),source:String(source).slice(0,64),time:clock(),ack:false};
@@ -173,6 +208,7 @@
     window.dispatchEvent(new CustomEvent('panel-static-change'));notify('initialization');
   }
   const initModel={
+    assignAirport,
     estimates:calc,
     plan:()=>state.mods.Active||state.plans.Active,modified:()=>mod({slot:'Active'}),
     edit:()=>draftFor({slot:'Active'}),save:()=>notify('initialization'),discard:()=>{delete state.mods.Active;notify('initialization');},
@@ -358,7 +394,7 @@
       if(v.tab==='Unit Details')selection(g,'Unit',v.sub||'PPFD',displays,x=>{v.sub=x;render(v);});
       metric(g,'Navigation',globalThis.BrNav?'Aeródromos e pistas do Brasil':'Cenário SBBR / SBGO');
       metric(g,'Charts',globalThis.BrNav?'Cartas por aeródromo':'Material didático local');
-      if(globalThis.BrNav)btn(row(v.body),'Consultar pistas e procedimentos',()=>globalThis.BrNav.open(flights().route?.at(-1),'RWY'));
+      if(globalThis.BrSduProcedures)btn(row(v.body),'Consultar pistas e procedimentos',()=>globalThis.BrSduProcedures.open(v.hooks,{airport:flights().route?.at(-1),kind:'RWY'}));
       metric(g,'Terrain / Obstacles','Sem base certificada');metric(g,'AIRAC','—');
     }
     btn(row(v.body),state.database.reviewed?'✓ Database Status reviewed':'Review Database Status',()=>{reviewDatabase();v.msg='Status registrado na inicialização.';render(v);},{primary:true});

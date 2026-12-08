@@ -140,7 +140,7 @@ globalThis.NativeCharts=(()=>{
     key('Zoom out','−',()=>zoom(.8));const scale=ui('output','nc-scale');bar.append(scale);key('Zoom in','+',()=>zoom(1.25));
     for(const [label,increment] of [['Rotate Left',-90],['Rotate Right',90]])key(label,label,()=>{s.bearing=(s.bearing+increment+360)%360;update();});key('Fit chart','Fit',()=>{reset();update();});
     const light=key('Day / Night','Night',()=>{s.light=s.mode==='day'?'Night':'Day';update();});
-    if(globalThis.BrNav)key('Cartas publicadas','Cartas do Brasil',()=>globalThis.BrNav.open(s.airport,{Departure:'SID',Arrival:'STAR',Approach:'IAC'}[s.page]||'RWY'));
+    if(globalThis.BrSduProcedures)key('Cartas publicadas','Cartas do Brasil',()=>globalThis.BrSduProcedures.open(hooks,{airport:s.airport,kind:{Departure:'SID',Arrival:'STAR',Approach:'IAC'}[s.page]||'IAC'}));
     const study=hooks.safeTaxi?null:key('Alternar diagrama de estudo','Diagrama de estudo',()=>{s.study=!s.study;update();});
     function draw(){
       const box=wrap.getBoundingClientRect();const W=canvas.clientWidth,H=canvas.clientHeight;
@@ -194,21 +194,31 @@ globalThis.NativeAirway=(()=>{
     let at=initial.selected,via='',exit='';
     function render(){
       const f=FlightSuite.state(),route=f.mod?.route||f.route;
-      const entries=route.slice(0,-1).filter(id=>Object.values(catalog).some(path=>path.includes(id)));
+      const names=id=>[...Object.keys(catalog).filter(k=>catalog[k].includes(id)),...(globalThis.BrAirways?.names(id)||[])];
+      const entries=route.slice(0,-1).filter(id=>names(id).length);
       if(!entries.includes(at))at=entries[0]||'';
-      const airways=Object.keys(catalog).filter(k=>catalog[k].includes(at));if(!airways.includes(via))via=airways[0]||'';
-      const exits=(catalog[via]||[]).filter(id=>id!==at);if(!exits.includes(exit))exit=exits[0]||'';
+      const airways=names(at);if(!airways.includes(via))via=airways[0]||'';
+      const exits=catalog[via]?catalog[via].filter(id=>id!==at):globalThis.BrAirways?.exits(via,at)||[];if(!exits.includes(exit))exit=exits[0]||'';
       root.replaceChildren();const h=document.createElement('h3');h.textContent='Airway Selection';root.append(h);
       function select(label,options,value,fn){const l=document.createElement('label'),input=document.createElement('select');input.setAttribute('aria-label',label);l.textContent=label;for(const id of options)input.add(new Option(id,id));input.value=value;input.disabled=!options.length;input.onchange=()=>{fn(input.value);render();};l.append(input);root.append(l);}
       select('Entry Waypoint',entries,at,id=>at=id);select('Airway',airways,via,id=>via=id);select('Exit Waypoint',exits,exit,id=>exit=id);
       const preview=document.createElement('p');root.append(preview);
-      if(via&&exit){const list=catalog[via],i=list.indexOf(at),j=list.indexOf(exit),segment=list.slice(Math.min(i,j),Math.max(i,j)+1);preview.textContent=(i>j?segment.reverse():segment).join('  ›  ');}
-      else preview.textContent='O plano precisa conter um ponto da base de aerovias de estudo.';
+      let valid=false;
+      if(via&&exit){
+        try{
+          let segment;
+          if(catalog[via]){
+            const list=catalog[via],i=list.indexOf(at),j=list.indexOf(exit);
+            segment=list.slice(Math.min(i,j),Math.max(i,j)+1);if(i>j)segment.reverse();
+          }else segment=globalThis.BrAirways.segment(via,at,exit).map(fix=>fix.id);
+          preview.textContent=segment.join('  ›  ');valid=true;
+        }catch(error){preview.textContent=error.message;}
+      }else preview.textContent='Insira no plano um fixo de entrada presente na base de aerovias.';
       const status=document.createElement('output');status.setAttribute('aria-live','polite');const cmd=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{try{fn();}catch(e){status.textContent=e.message;}};root.append(b);return b;};
-      const showPlan=()=>hooks.figure?.('5-80');
-      cmd('Load',()=>{FlightSuite.control('loadAirway',{airway:via,entry:at,exit});showPlan();}).disabled=!via||!at||!exit;
+      const showPlan=()=>hooks.figure?.('5-80',{routeSeat:false});
+      cmd('Load',()=>{FlightSuite.control('loadAirway',{airway:via,entry:at,exit});showPlan();}).disabled=!valid;
       for(const s of (f.mod?.airways||f.airways||[]))cmd('Delete '+s.name+' · '+s.entry+' / '+s.exit,()=>{FlightSuite.control('removeAirway',{airway:s.name,entry:s.entry,exit:s.exit});showPlan();});
-      const note=document.createElement('small');note.textContent='Base de estudo local · TRN1 / TRN2';root.append(status,note);
+      const note=document.createElement('small');note.textContent=catalog[via]?'Aerovia de treino':globalThis.BrAirways?.cycle()?'Aerovias importadas · AIRAC '+globalThis.BrAirways.cycle():'';root.append(status,note);cmd('Bases de navegação',()=>globalThis.BrSduProcedures.open(hooks,{view:'sources'}));
     }
     render();return true;
   }
